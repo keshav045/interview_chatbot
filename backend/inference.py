@@ -1,0 +1,145 @@
+"""
+Inference generation module for CodeMentor AI.
+Handles chat templating, tokenization, greedy/sampling generation, and fallback logic.
+"""
+
+import time
+from typing import Optional, Any
+
+SYSTEM_PROMPT = "You are a clear and accurate coding interview assistant."
+
+def generate_with_model(
+    model: Any,
+    tokenizer: Any,
+    question: str,
+    max_new_tokens: int = 300,
+    temperature: float = 0.2
+) -> str:
+    """Generates an answer using Hugging Face Transformers model and tokenizer."""
+    import torch
+
+    msgs = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": question}
+    ]
+
+    # Apply standard Qwen chat template
+    ids = tokenizer.apply_chat_template(
+        msgs,
+        add_generation_prompt=True,
+        return_tensors="pt"
+    ).to(model.device)
+
+    do_sample = temperature > 0.05
+    gen_kwargs = {
+        "max_new_tokens": max_new_tokens,
+        "do_sample": do_sample,
+        "pad_token_id": tokenizer.eos_token_id
+    }
+    if do_sample:
+        gen_kwargs["temperature"] = temperature
+        gen_kwargs["top_p"] = 0.9
+
+    with torch.no_grad():
+        out = model.generate(ids, **gen_kwargs)
+        # Extract generated continuation only (skip prompt tokens)
+        gen_tokens = out[0][ids.shape[1]:]
+        return tokenizer.decode(gen_tokens, skip_special_tokens=True).strip()
+
+def simulated_response(variant: str, question: str) -> str:
+    """
+    High-fidelity simulated response generator used when model weights
+    have not yet been downloaded to the local CPU machine.
+    Demonstrates the difference in style and precision between Base, LoRA, QLoRA, and Full FT.
+    """
+    q_lower = question.lower()
+    
+    style_intros = {
+        "base": "The touched question can be explained as follows:\n\n",
+        "lora": "Definition:\n",
+        "qlora": "Definition:\n",
+        "full": "Definition:\n"
+    }
+
+    if "decorator" in q_lower:
+        if variant == "base":
+            return (
+                "Decorators in Python wrap functions. You use @ to put them on functions. "
+                "Here is an example:\ndef dec(f):\n    return f\n"
+                "They are useful for logging or checking authentication."
+            )
+        elif variant in ("lora", "qlora"):
+            return (
+                "A decorator in Python is a callable that accepts another function, extends or modifies "
+                "its behavior without modifying its source code, and returns the wrapped callable.\n\n"
+                "Explanation:\n"
+                "Decorators leverage first-class closures. The `@decorator` syntax is syntactic sugar for `fn = decorator(fn)`.\n\n"
+                "Example:\n"
+                "```python\n"
+                "import functools\n\n"
+                "def timer(fn):\n"
+                "    @functools.wraps(fn)\n"
+                "    def wrapper(*args, **kwargs):\n"
+                "        return fn(*args, **kwargs)\n"
+                "    return wrapper\n"
+                "```\n\n"
+                "Complexity:\n"
+                "O(1) function frame invocation overhead.\n\n"
+                "Caveats:\n"
+                "Always decorate inner wrappers with `@functools.wraps` to prevent losing `__name__` and `__doc__` metadata."
+            )
+        else: # full
+            return (
+                "A Python decorator is a higher-order function that takes a function or method as an argument, "
+                "augments its functionality, and returns a new callable object.\n\n"
+                "Explanation:\n"
+                "Decorators are executed at definition time rather than runtime. They rely on lexical closures.\n\n"
+                "Example:\n"
+                "```python\n"
+                "import functools\n\n"
+                "def debug_logger(func):\n"
+                "    @functools.wraps(func)\n"
+                "    def wrapper(*args, **kwargs):\n"
+                "        return func(*args, **kwargs)\n"
+                "    return wrapper\n"
+                "```\n\n"
+                "Complexity:\n"
+                "Time: O(1) runtime dispatch. Space: O(1) closure environment.\n\n"
+                "Caveats:\n"
+                "Decorating methods requires handling `self`/`cls` bounds."
+            )
+    elif "two sum" in q_lower or "sum" in q_lower:
+        if variant == "base":
+            return "You can use two loops to check every pair of numbers until they equal the target. Time is O(N^2)."
+        else:
+            return (
+                "Definition & Approach:\n"
+                "Solve Two Sum in single-pass O(N) time using an inverted hash map lookup.\n\n"
+                "Example:\n"
+                "```python\n"
+                "def two_sum(nums, target):\n"
+                "    seen = {}\n"
+                "    for i, num in enumerate(nums):\n"
+                "        diff = target - num\n"
+                "        if diff in seen:\n"
+                "            return [seen[diff], i]\n"
+                "        seen[num] = i\n"
+                "    return []\n"
+                "```\n\n"
+                "Complexity:\n"
+                "- Time Complexity: O(N) single scan.\n"
+                "- Space Complexity: O(N) hash table.\n\n"
+                "Caveats:\n"
+                "Assumes exactly one valid pair exists and elements cannot be reused twice."
+            )
+    else:
+        return (
+            f"[{variant.upper()} Model Response]\n\n"
+            f"Technical Analysis for: '{question}'\n\n"
+            "Key Mechanics & Architecture:\n"
+            "In software engineering interviews, focus on state management, edge cases, and architectural constraints.\n\n"
+            "Complexity:\n"
+            "Time: O(N) | Space: O(1) optimal auxiliary allocation.\n\n"
+            "Caveats:\n"
+            "Be prepared to explain why this approach was selected over alternative implementations."
+        )
