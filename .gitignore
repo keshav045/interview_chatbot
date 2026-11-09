@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+*-checkpoint.ipynb
+
+# Environment and Secrets
+.env
+.env.local
+*.key
+*.pem
+
+# Model Checkpoints & Large Artifacts
+models/
+checkpoints/
+runs/
+*.pt
+*.bin
+*.safetensors
+*.gguf
+adapters/
+merged_*/
+results/base_outputs.json
+results/*_outputs.json
+
+# Cache
+.cache/
+hf_cache/
+wandb/
+.pytest_cache/
+
+# OS Specific
+.DS_Store
+Thumbs.db
