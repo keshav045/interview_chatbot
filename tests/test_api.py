@@ -71,6 +71,28 @@ def test_interview_turn():
     assert data["feedback"] is not None
     assert data["sample_answer"] is not None
 
+def test_livekit_token():
+    res = client.get("/livekit/token?room=unit-test-room&identity=candidate_test")
+    assert res.status_code == 200
+    data = res.json()
+    assert "token" in data
+    assert data["room"] == "unit-test-room"
+    assert data["identity"] == "candidate_test"
+    assert len(data["token"]) > 20
+
+def test_v1_chat_completions():
+    payload = {
+        "model": "lora",
+        "messages": [{"role": "user", "content": "Explain what a binary search tree is in one sentence."}],
+        "max_tokens": 100
+    }
+    res = client.post("/v1/chat/completions", json=payload)
+    assert res.status_code == 200
+    data = res.json()
+    assert data["object"] == "chat.completion"
+    assert len(data["choices"]) > 0
+    assert "content" in data["choices"][0]["message"]
+
 def test_code_executor_passing():
     code = "def solution(a, b):\n    return a * b\n"
     test_asserts = "assert solution(3, 4) == 12\nassert solution(-1, 5) == -5\n"

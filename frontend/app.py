@@ -93,6 +93,7 @@ nav_mode = st.sidebar.radio(
     [
         "💬 Interview Chatbot (Q&A & Coach)",
         "🎙️ Live Mock Interview Simulation",
+        "📞 LiveKit 1:1 Voice Interview Room",
         "⚖️ Model Comparison (Base vs Fine-Tuned)",
         "📊 Benchmark & Metrics Dashboard"
     ]
@@ -333,7 +334,342 @@ elif nav_mode == "🎙️ Live Mock Interview Simulation":
                     st.error(f"Interview evaluation error: {ex}")
 
 # ==============================================================================
-# MODE 3: Side-by-Side Model Comparison
+# MODE 3: LiveKit 1:1 Voice Interview Room
+# ==============================================================================
+elif nav_mode == "📞 LiveKit 1:1 Voice Interview Room":
+    st.markdown("""
+    <div class="interview-header">
+        <h1>📞 1:1 Voice-to-Voice Technical Mock Interview</h1>
+        <p>Experience an authentic real-time vocal interview screen. Powered by LiveKit WebRTC transport and your fine-tuned LoRA interviewer model.</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    voice_tab1, voice_tab2 = st.tabs(["⚡ Instant In-Browser Voice Mode", "🌐 Full LiveKit WebRTC Room"])
+
+    with voice_tab1:
+        st.subheader("🎙️ Instant In-Browser Voice-to-Voice Interview")
+        st.write("Click **Start Speaking**, verbally answer or ask your coding question, and hear the interviewer speak the answer back in real-time.")
+
+        st.markdown("""
+        <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 14px; margin-bottom: 16px;">
+            <p style="margin: 0; color: #166534; font-weight: 600;">✨ Zero Configuration Needed</p>
+            <p style="margin: 4px 0 0 0; color: #15803d; font-size: 14px;">Uses your browser's native Web Speech Recognition & Audio Synthesis engine, connected directly to your local fine-tuned LoRA model.</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+        v_col1, v_col2 = st.columns([1, 1])
+        with v_col1:
+            voice_topic = st.selectbox(
+                "Interview Topic for Voice Turn:",
+                ["Python Internals", "Data Structures & Big-O", "Machine Learning & Fine-Tuning", "System Design & Databases"]
+            )
+
+        # Embedded Voice Interaction Widget
+        import streamlit.components.v1 as components
+        voice_widget_html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <style>
+                body {{
+                    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                    margin: 0;
+                    padding: 15px;
+                    background: #f8fafc;
+                    border-radius: 10px;
+                    border: 1px solid #e2e8f0;
+                }}
+                .voice-box {{
+                    text-align: center;
+                    padding: 20px;
+                }}
+                .mic-btn {{
+                    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+                    color: white;
+                    border: none;
+                    border-radius: 50%;
+                    width: 76px;
+                    height: 76px;
+                    font-size: 30px;
+                    cursor: pointer;
+                    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+                    transition: all 0.2s ease;
+                }}
+                .mic-btn.recording {{
+                    background: linear-gradient(135deg, #dc2626, #b91c1c);
+                    box-shadow: 0 0 0 8px rgba(220, 38, 38, 0.25);
+                    animation: pulse 1.5s infinite;
+                }}
+                @keyframes pulse {{
+                    0% {{ transform: scale(1); }}
+                    50% {{ transform: scale(1.06); }}
+                    100% {{ transform: scale(1); }}
+                }}
+                .status {{
+                    margin-top: 15px;
+                    font-weight: 600;
+                    font-size: 14px;
+                    color: #475569;
+                }}
+                .transcript-card {{
+                    background: white;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 8px;
+                    padding: 12px;
+                    margin-top: 15px;
+                    text-align: left;
+                    font-size: 14px;
+                }}
+                .transcript-title {{
+                    font-weight: 600;
+                    color: #1e293b;
+                    margin-bottom: 4px;
+                }}
+            </style>
+        </head>
+        <body>
+            <div class="voice-box">
+                <button id="micBtn" class="mic-btn" onclick="toggleRecording()">🎤</button>
+                <div id="statusText" class="status">Click the microphone to speak to the AI Interviewer</div>
+                
+                <div class="transcript-card">
+                    <div class="transcript-title">Candidate Speech:</div>
+                    <div id="userSpeech" style="color: #334155;">(Waiting for speech input...)</div>
+                </div>
+
+                <div class="transcript-card" style="margin-top: 10px; border-left: 4px solid #2563eb;">
+                    <div class="transcript-title">AI Interviewer Spoken Answer:</div>
+                    <div id="agentSpeech" style="color: #1e3a8a;">(The interviewer will respond verbally here...)</div>
+                </div>
+            </div>
+
+            <script>
+                let recognition = null;
+                let isRecording = false;
+
+                if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {{
+                    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+                    recognition = new SpeechRec();
+                    recognition.continuous = false;
+                    recognition.interimResults = false;
+                    recognition.lang = 'en-US';
+
+                    recognition.onstart = function() {{
+                        isRecording = true;
+                        document.getElementById('micBtn').classList.add('recording');
+                        document.getElementById('statusText').innerText = "🔴 Listening... Speak clearly into your mic.";
+                    }};
+
+                    recognition.onresult = async function(event) {{
+                        const transcript = event.results[0][0].transcript;
+                        document.getElementById('userSpeech').innerText = transcript;
+                        document.getElementById('statusText').innerText = "🧠 AI Interviewer is thinking (LoRA model)...";
+
+                        try {{
+                            const response = await fetch('{API_URL}/chat', {{
+                                method: 'POST',
+                                headers: {{ 'Content-Type': 'application/json' }},
+                                body: JSON.stringify({{
+                                    model: 'lora',
+                                    question: transcript,
+                                    max_new_tokens: 180,
+                                    temperature: 0.2
+                                }})
+                            }});
+                            const data = await response.json();
+                            const reply = data.answer || "Could you please elaborate on that?";
+                            document.getElementById('agentSpeech').innerText = reply;
+                            document.getElementById('statusText').innerText = "🗣️ AI Interviewer is speaking...";
+
+                            // Speak answer back
+                            window.speechSynthesis.cancel();
+                            const cleanSpeech = reply.replace(/```[\\s\\S]*?```/g, 'Code example provided on screen.').replace(/[*#]/g, '');
+                            const utterance = new SpeechSynthesisUtterance(cleanSpeech);
+                            utterance.rate = 1.0;
+                            utterance.pitch = 1.0;
+                            utterance.lang = 'en-US';
+                            utterance.onend = function() {{
+                                document.getElementById('statusText').innerText = "✅ Finished speaking. Click mic to answer or follow up.";
+                            }};
+                            window.speechSynthesis.speak(utterance);
+                        }} catch (err) {{
+                            document.getElementById('statusText').innerText = "⚠️ Error communicating with model backend: " + err;
+                        }}
+                    }};
+
+                    recognition.onerror = function(event) {{
+                        document.getElementById('statusText').innerText = "Mic error: " + event.error;
+                        document.getElementById('micBtn').classList.remove('recording');
+                        isRecording = false;
+                    }};
+
+                    recognition.onend = function() {{
+                        document.getElementById('micBtn').classList.remove('recording');
+                        isRecording = false;
+                    }};
+                }} else {{
+                    document.getElementById('statusText').innerText = "Speech recognition is not supported in this browser. Please use Chrome or Edge.";
+                }}
+
+                function toggleRecording() {{
+                    if (!recognition) return;
+                    if (isRecording) {{
+                        recognition.stop();
+                    }} else {{
+                        window.speechSynthesis.cancel();
+                        recognition.start();
+                    }}
+                }}
+            </script>
+        </body>
+        </html>
+        """
+        components.html(voice_widget_html, height=360)
+
+    with voice_tab2:
+        st.subheader("🌐 Full LiveKit WebRTC Voice Room")
+        st.write("Connect to a dedicated LiveKit WebRTC room powered by `livekit-agents` and your fine-tuned LoRA model.")
+
+        lk_c1, lk_c2, lk_c3 = st.columns([2, 1, 1])
+        with lk_c1:
+            lk_url = st.text_input("LiveKit Server URL:", value=os.getenv("LIVEKIT_URL", "ws://127.0.0.1:7880"))
+        with lk_c2:
+            lk_room = st.text_input("Room Name:", value="tech-mock-interview")
+        with lk_c3:
+            lk_identity = st.text_input("Candidate Identity:", value="candidate_keshav")
+
+        if st.button("🔑 Generate LiveKit Room Token", type="primary"):
+            if backend_online:
+                try:
+                    tok_resp = requests.get(f"{API_URL}/livekit/token?room={lk_room}&identity={lk_identity}", timeout=5)
+                    if tok_resp.status_code == 200:
+                        t_data = tok_resp.json()
+                        st.session_state.lk_token = t_data["token"]
+                        st.success("✅ WebRTC Room Token Generated Successfully!")
+                    else:
+                        st.error(f"Failed to generate token: {tok_resp.text}")
+                except Exception as ex:
+                    st.error(f"Token generation request failed: {ex}")
+
+        if "lk_token" in st.session_state:
+            st.markdown(f"**Room Token (JWT):** `{st.session_state.lk_token[:35]}...`")
+
+            # Embedded LiveKit Client
+            livekit_client_html = f"""
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
+                <style>
+                    body {{
+                        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                        padding: 16px;
+                        background: #0f172a;
+                        color: #f8fafc;
+                        border-radius: 8px;
+                    }}
+                    .room-panel {{
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                    }}
+                    .call-btn {{
+                        background: #22c55e;
+                        color: white;
+                        border: none;
+                        padding: 10px 20px;
+                        border-radius: 6px;
+                        font-weight: 600;
+                        cursor: pointer;
+                    }}
+                    .hangup-btn {{
+                        background: #ef4444;
+                        color: white;
+                        border: none;
+                        padding: 10px 20px;
+                        border-radius: 6px;
+                        font-weight: 600;
+                        cursor: pointer;
+                    }}
+                    .call-status {{
+                        font-size: 14px;
+                        color: #94a3b8;
+                    }}
+                </style>
+            </head>
+            <body>
+                <div class="room-panel">
+                    <div>
+                        <div style="font-weight: bold; font-size: 16px;">LiveKit Room: {lk_room}</div>
+                        <div id="lkStatus" class="call-status">Ready to connect WebRTC audio track</div>
+                    </div>
+                    <div>
+                        <button id="joinBtn" class="call-btn" onclick="connectLiveKit()">📞 Join Call</button>
+                        <button id="leaveBtn" class="hangup-btn" style="display:none;" onclick="disconnectLiveKit()">🔴 Leave</button>
+                    </div>
+                </div>
+
+                <script>
+                    let currentRoom = null;
+
+                    async function connectLiveKit() {{
+                        const url = "{lk_url}";
+                        const token = "{st.session_state.lk_token}";
+                        document.getElementById('lkStatus').innerText = "Connecting to LiveKit WebRTC server...";
+
+                        try {{
+                            const room = new LivekitClient.Room();
+                            currentRoom = room;
+
+                            room.on(LivekitClient.RoomEvent.TrackSubscribed, (track, publication, participant) => {{
+                                if (track.kind === 'audio') {{
+                                    const element = track.attach();
+                                    document.body.appendChild(element);
+                                    document.getElementById('lkStatus').innerText = "🟢 Connected! Interviewer audio track live.";
+                                }}
+                            }});
+
+                            await room.connect(url, token);
+                            await room.localParticipant.setMicrophoneEnabled(true);
+
+                            document.getElementById('lkStatus').innerText = "🟢 Connected! Mic active. Speaking to Voice Agent.";
+                            document.getElementById('joinBtn').style.display = "none";
+                            document.getElementById('leaveBtn').style.display = "inline-block";
+                        }} catch (e) {{
+                            document.getElementById('lkStatus').innerText = "Connection error: " + e.message;
+                        }}
+                    }}
+
+                    async function disconnectLiveKit() {{
+                        if (currentRoom) {{
+                            await currentRoom.disconnect();
+                            currentRoom = null;
+                        }}
+                        document.getElementById('lkStatus').innerText = "Disconnected from room.";
+                        document.getElementById('joinBtn').style.display = "inline-block";
+                        document.getElementById('leaveBtn').style.display = "none";
+                    }}
+                </script>
+            </body>
+            </html>
+            """
+            components.html(livekit_client_html, height=130)
+
+        st.markdown("---")
+        st.markdown("""
+        ### 🛠️ How to Launch the LiveKit Voice Agent Worker:
+        Your LiveKit agent worker script is saved at [`livekit/voice_agent.py`](file:///c:/Users/kesha/OneDrive/Desktop/finetuning%20project/livekit/voice_agent.py).
+        
+        To run it with your fine-tuned model:
+        ```powershell
+        # In a new terminal:
+        python livekit/voice_agent.py dev
+        ```
+        The worker connects to your LiveKit room, uses Silero VAD to detect speech boundaries, transcribes candidate audio, and feeds it into your **fine-tuned LoRA model** on the FastAPI backend!
+        """)
+
+# ==============================================================================
+# MODE 4: Side-by-Side Model Comparison
 # ==============================================================================
 elif nav_mode == "⚖️ Model Comparison (Base vs Fine-Tuned)":
     st.markdown("""
@@ -383,7 +719,7 @@ elif nav_mode == "⚖️ Model Comparison (Base vs Fine-Tuned)":
                     st.error(f"Comparison failed: {ex}")
 
 # ==============================================================================
-# MODE 4: Benchmark & Metrics Dashboard
+# MODE 5: Benchmark & Metrics Dashboard
 # ==============================================================================
 elif nav_mode == "📊 Benchmark & Metrics Dashboard":
     st.markdown("""
