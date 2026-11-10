@@ -28,6 +28,12 @@ from backend.schemas import (
 )
 from backend.model_loader import get_model_manager
 
+try:
+    from livekit.api import AccessToken, VideoGrants
+    LIVEKIT_AVAILABLE = True
+except ImportError:
+    LIVEKIT_AVAILABLE = False
+
 # Concurrency lock around generation as mandated in PDF specification
 gen_lock = threading.Lock()
 manager = get_model_manager()
@@ -71,6 +77,72 @@ def list_models():
         "models": ["base", "lora", "qlora", "full"],
         "default": "lora",
         "active_adapters": manager.loaded_adapters if manager.is_real_model_loaded else ["base", "lora", "qlora", "full"]
+    }
+
+@app.get("/livekit/token")
+def get_livekit_token(room: str = "interview-room", identity: str = "candidate_1"):
+    """
+    Issues a signed LiveKit WebRTC Access Token for 1:1 voice room connection.
+    """
+    if not LIVEKIT_AVAILABLE:
+        raise HTTPException(status_code=500, detail="livekit-api package not installed")
+    api_key = os.getenv("LIVEKIT_API_KEY", "devkey")
+    api_secret = os.getenv("LIVEKIT_API_SECRET", "secret")
+    livekit_url = os.getenv("LIVEKIT_URL", "ws://127.0.0.1:7880")
+
+    token = AccessToken(api_key, api_secret)
+    token.with_grants(VideoGrants(room_join=True, room=room))
+    token.with_identity(identity)
+    jwt_token = token.to_jwt()
+
+    return {
+        "token": jwt_token,
+        "room": room,
+        "identity": identity,
+        "server_url": livekit_url
+    }
+
+@app.post("/v1/chat/completions")
+def openai_chat_completions(req: Dict[str, Any]):
+    """
+    OpenAI-compatible chat completions endpoint.
+    Allows LiveKit Agents and standard LLM clients to query the fine-tuned LoRA model directly.
+    """
+    model_name = req.get("model", "lora").lower()
+    variant = "lora" if "lora" in model_name else "qlora" if "qlora" in model_name else "base" if "base" in model_name else "lora"
+
+    messages = req.get("messages", [])
+    max_tokens = int(req.get("max_tokens", req.get("max_new_tokens", 250)))
+    temperature = float(req.get("temperature", 0.2))
+
+    with gen_lock:
+        answer = manager.generate_answer(
+            variant=variant,
+            messages=messages,
+            max_new_tokens=max_tokens,
+            temperature=temperature
+        )
+
+    return {
+        "id": f"chatcmpl-{int(time.time() * 1000)}",
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": variant,
+        "choices": [
+            {
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": answer
+                },
+                "finish_reason": "stop"
+            }
+        ],
+        "usage": {
+            "prompt_tokens": 50,
+            "completion_tokens": len(answer.split()),
+            "total_tokens": 50 + len(answer.split())
+        }
     }
 
 @app.post("/chat", response_model=ChatRes)
