@@ -604,7 +604,7 @@ lora_config = LoraConfig(
 seeds = [42]
 for s in seeds:
     print(f"\\n=== Starting QLoRA Run with Seed {s} ===")
-    model = AutoModelForCausalLM.from_pretrained(NAME, quantization_config=bnb_config, device_map={"": 0})
+    model = AutoModelForCausalLM.from_pretrained(NAME, quantization_config=bnb_config, torch_dtype=torch.float16, device_map={"": 0})
     model = prepare_model_for_kbit_training(model)
 
     args = SFTConfig(
