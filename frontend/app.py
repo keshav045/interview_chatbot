@@ -217,7 +217,7 @@ if nav_mode == " Interview Chatbot (Q&A & Coach)":
 
             # Generate model response
             with st.chat_message("assistant", avatar=None):
-                with st.spinner(f"Generating answer using {selected_variant.upper()} adapter..."):
+                with st.spinner("..."):
                     try:
                         # Prepare payload with conversational history
                         payload = {
@@ -235,7 +235,7 @@ if nav_mode == " Interview Chatbot (Q&A & Coach)":
                             data = resp.json()
                             answer_text = data.get("answer", "")
                             st.markdown(answer_text)
-                            st.caption(f" Latency: **{data.get('latency_ms', latency)} ms** | Engine: `{selected_variant.upper()}`")
+                            st.caption(f"Latency: **{data.get('latency_ms', latency)} ms** | Engine: `{selected_variant.upper()}`")
                             st.session_state.chat_messages.append({"role": "assistant", "content": answer_text})
                         else:
                             err_msg = f"API Error ({resp.status_code}): {resp.text}"
@@ -293,7 +293,7 @@ elif nav_mode == "️ Live Mock Interview Simulation":
 
     if new_q_clicked:
         if backend_online:
-            with st.spinner("Fetching next interview question..."):
+            with st.spinner("..."):
                 try:
                     resp = requests.post(
                         f"{API_URL}/interview",
@@ -309,7 +309,7 @@ elif nav_mode == "️ Live Mock Interview Simulation":
         if not candidate_answer.strip():
             st.warning("Please type your response before submitting for critique.")
         elif backend_online:
-            with st.spinner("Evaluating response against Senior Engineer rubric..."):
+            with st.spinner("..."):
                 try:
                     payload = {
                         "category": mock_category,
@@ -695,7 +695,7 @@ elif nav_mode == "️ Model Comparison (Base vs Fine-Tuned)":
         if not models_to_compare:
             st.warning("Please select at least one model variant.")
         elif backend_online:
-            with st.spinner("Executing comparison across selected models..."):
+            with st.spinner("..."):
                 try:
                     payload = {
                         "question": comp_prompt,
