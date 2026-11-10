@@ -13,7 +13,7 @@ import streamlit as st
 # Configure Streamlit page
 st.set_page_config(
     page_title="CodeMentor AI | Technical Interview Assistant",
-    page_icon="🎯",
+    page_icon=None,
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -69,7 +69,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # Sidebar Header & Model Configuration
-st.sidebar.title("🎯 CodeMentor AI")
+st.sidebar.title(" CodeMentor AI")
 st.sidebar.caption("Fine-Tuned Technical Interview Assistant")
 
 # Backend Health Check
@@ -91,16 +91,16 @@ except Exception:
 nav_mode = st.sidebar.radio(
     "Interview Workspace",
     [
-        "💬 Interview Chatbot (Q&A & Coach)",
-        "🎙️ Live Mock Interview Simulation",
-        "📞 LiveKit 1:1 Voice Interview Room",
-        "⚖️ Model Comparison (Base vs Fine-Tuned)",
-        "📊 Benchmark & Metrics Dashboard"
+        " Interview Chatbot (Q&A & Coach)",
+        "️ Live Mock Interview Simulation",
+        " LiveKit 1:1 Voice Interview Room",
+        "️ Model Comparison (Base vs Fine-Tuned)",
+        " Benchmark & Metrics Dashboard"
     ]
 )
 
 st.sidebar.divider()
-st.sidebar.markdown("### ⚙️ Model Engine Settings")
+st.sidebar.markdown("### ️ Model Engine Settings")
 
 variant_labels = {
     "lora": "LoRA Adapter (Recommended | 72.5% Pass)",
@@ -138,11 +138,11 @@ st.sidebar.markdown("""
 # ==============================================================================
 # MODE 1: Interactive Interview Chatbot (Q&A & Coaching)
 # ==============================================================================
-if nav_mode == "💬 Interview Chatbot (Q&A & Coach)":
+if nav_mode == " Interview Chatbot (Q&A & Coach)":
     # Header banner
     st.markdown("""
     <div class="interview-header">
-        <h1>💬 Technical Interview Chatbot</h1>
+        <h1> Technical Interview Chatbot</h1>
         <p>Ask coding, DSA, system design, or ML interview questions. Follow up on edge cases, ask for space/time optimizations, or request code in any language.</p>
     </div>
     """, unsafe_allow_html=True)
@@ -160,45 +160,45 @@ if nav_mode == "💬 Interview Chatbot (Q&A & Coach)":
             {
                 "role": "assistant",
                 "content": (
-                    "👋 **Hello! I am your Technical Interview Assistant.**\n\n"
+                    " **Hello! I am your Technical Interview Assistant.**\n\n"
                     "I am fine-tuned specifically to help you master coding and technical interviews. "
                     "Whenever you ask a technical question, I break down:\n"
-                    "- 📌 **Core Concept & Definition**\n"
-                    "- 💡 **In-depth Technical Explanation**\n"
-                    "- 💻 **Production-Ready Code Example**\n"
-                    "- ⚡ **Time & Space Big-O Complexity**\n"
-                    "- ⚠️ **Interview Caveats, Traps & Edge Cases**\n\n"
+                    "-  **Core Concept & Definition**\n"
+                    "-  **In-depth Technical Explanation**\n"
+                    "-  **Production-Ready Code Example**\n"
+                    "-  **Time & Space Big-O Complexity**\n"
+                    "- ️ **Interview Caveats, Traps & Edge Cases**\n\n"
                     "Click one of the quick prompts below or type any question to begin!"
                 )
             }
         ]
 
     # Quick Prompts Section
-    st.markdown("**⚡ Quick Interview Prompts:**")
+    st.markdown("** Quick Interview Prompts:**")
     qc1, qc2, qc3, qc4, qc5 = st.columns(5)
     prompt_to_send = None
 
-    if qc1.button("🐍 Python Decorators", use_container_width=True):
+    if qc1.button(" Python Decorators", use_container_width=True):
         prompt_to_send = "Explain Python decorators and show a working logging decorator with @functools.wraps."
-    if qc2.button("⚡ Two Sum O(N)", use_container_width=True):
+    if qc2.button(" Two Sum O(N)", use_container_width=True):
         prompt_to_send = "Implement two_sum(nums, target) in O(N) time and explain why a hash map is used."
-    if qc3.button("🔄 Cycle Detection", use_container_width=True):
+    if qc3.button(" Cycle Detection", use_container_width=True):
         prompt_to_send = "How do you detect a cycle in a singly linked list in O(1) auxiliary space using Floyd's algorithm?"
-    if qc4.button("⚙️ GIL & Threading", use_container_width=True):
+    if qc4.button("️ GIL & Threading", use_container_width=True):
         prompt_to_send = "What is the Global Interpreter Lock (GIL) in CPython and how does it impact multi-threading?"
-    if qc5.button("🧠 LoRA vs QLoRA", use_container_width=True):
+    if qc5.button(" LoRA vs QLoRA", use_container_width=True):
         prompt_to_send = "Explain the architectural difference between LoRA and QLoRA, and why NF4 quantization is used."
 
     # Display conversation messages
     for msg in st.session_state.chat_messages:
-        avatar = "🤖" if msg["role"] == "assistant" else "🧑‍💻"
+        avatar = None
         with st.chat_message(msg["role"], avatar=avatar):
             st.markdown(msg["content"])
 
     # Clear chat button
     c_btn1, c_btn2 = st.columns([6, 1])
     with c_btn2:
-        if st.button("🧹 Clear Chat"):
+        if st.button(" Clear Chat"):
             st.session_state.chat_messages = [st.session_state.chat_messages[0]]
             st.rerun()
 
@@ -208,15 +208,15 @@ if nav_mode == "💬 Interview Chatbot (Q&A & Coach)":
 
     if active_prompt:
         if not backend_online:
-            st.error("⚠️ Backend inference service is currently offline. Please start FastAPI backend (`python -m backend.main`).")
+            st.error("️ Backend inference service is currently offline. Please start FastAPI backend (`python -m backend.main`).")
         else:
             # Append user message
             st.session_state.chat_messages.append({"role": "user", "content": active_prompt})
-            with st.chat_message("user", avatar="🧑‍💻"):
+            with st.chat_message("user", avatar=None):
                 st.markdown(active_prompt)
 
             # Generate model response
-            with st.chat_message("assistant", avatar="🤖"):
+            with st.chat_message("assistant", avatar=None):
                 with st.spinner(f"Generating answer using {selected_variant.upper()} adapter..."):
                     try:
                         # Prepare payload with conversational history
@@ -235,7 +235,7 @@ if nav_mode == "💬 Interview Chatbot (Q&A & Coach)":
                             data = resp.json()
                             answer_text = data.get("answer", "")
                             st.markdown(answer_text)
-                            st.caption(f"⚡ Latency: **{data.get('latency_ms', latency)} ms** | Engine: `{selected_variant.upper()}`")
+                            st.caption(f" Latency: **{data.get('latency_ms', latency)} ms** | Engine: `{selected_variant.upper()}`")
                             st.session_state.chat_messages.append({"role": "assistant", "content": answer_text})
                         else:
                             err_msg = f"API Error ({resp.status_code}): {resp.text}"
@@ -249,10 +249,10 @@ if nav_mode == "💬 Interview Chatbot (Q&A & Coach)":
 # ==============================================================================
 # MODE 2: Live Mock Interview Simulation
 # ==============================================================================
-elif nav_mode == "🎙️ Live Mock Interview Simulation":
+elif nav_mode == "️ Live Mock Interview Simulation":
     st.markdown("""
     <div class="interview-header">
-        <h1>🎙️ Mock Technical Interview Simulation</h1>
+        <h1>️ Mock Technical Interview Simulation</h1>
         <p>Test your live interview readiness. The AI interviewer prompts a real technical question, grades your answer against top-tier engineering standards, and provides constructive feedback.</p>
     </div>
     """, unsafe_allow_html=True)
@@ -276,7 +276,7 @@ elif nav_mode == "🎙️ Live Mock Interview Simulation":
     if "mock_question" not in st.session_state:
         st.session_state.mock_question = "Explain Python decorators and show a working example with @functools.wraps."
 
-    st.subheader("🎯 Current Interview Question:")
+    st.subheader(" Current Interview Question:")
     st.info(st.session_state.mock_question)
 
     candidate_answer = st.text_area(
@@ -287,9 +287,9 @@ elif nav_mode == "🎙️ Live Mock Interview Simulation":
 
     btn_sub, btn_next = st.columns([1, 1])
     with btn_sub:
-        submit_clicked = st.button("🚀 Submit Answer for Evaluation", type="primary")
+        submit_clicked = st.button(" Submit Answer for Evaluation", type="primary")
     with btn_next:
-        new_q_clicked = st.button("🔄 Next Interview Question")
+        new_q_clicked = st.button(" Next Interview Question")
 
     if new_q_clicked:
         if backend_online:
@@ -322,12 +322,12 @@ elif nav_mode == "🎙️ Live Mock Interview Simulation":
                         data = resp.json()
                         st.markdown(data["feedback"])
                         st.divider()
-                        st.subheader("📖 Fine-Tuned Model's Reference Answer (LoRA):")
+                        st.subheader(" Fine-Tuned Model's Reference Answer (LoRA):")
                         st.markdown(data["sample_answer"])
                         
                         if data.get("next_question"):
                             st.session_state.mock_question = data["next_question"]
-                            st.info(f"👉 **Next Question queued:** {data['next_question']}")
+                            st.info(f" **Next Question queued:** {data['next_question']}")
                     else:
                         st.error(f"Error {resp.status_code}: {resp.text}")
                 except Exception as ex:
@@ -336,23 +336,23 @@ elif nav_mode == "🎙️ Live Mock Interview Simulation":
 # ==============================================================================
 # MODE 3: LiveKit 1:1 Voice Interview Room
 # ==============================================================================
-elif nav_mode == "📞 LiveKit 1:1 Voice Interview Room":
+elif nav_mode == " LiveKit 1:1 Voice Interview Room":
     st.markdown("""
     <div class="interview-header">
-        <h1>📞 1:1 Voice-to-Voice Technical Mock Interview</h1>
+        <h1> 1:1 Voice-to-Voice Technical Mock Interview</h1>
         <p>Experience an authentic real-time vocal interview screen. Powered by LiveKit WebRTC transport and your fine-tuned LoRA interviewer model.</p>
     </div>
     """, unsafe_allow_html=True)
 
-    voice_tab1, voice_tab2 = st.tabs(["⚡ Instant In-Browser Voice Mode", "🌐 Full LiveKit WebRTC Room"])
+    voice_tab1, voice_tab2 = st.tabs([" Instant In-Browser Voice Mode", " Full LiveKit WebRTC Room"])
 
     with voice_tab1:
-        st.subheader("🎙️ Instant In-Browser Voice-to-Voice Interview")
+        st.subheader("️ Instant In-Browser Voice-to-Voice Interview")
         st.write("Click **Start Speaking**, verbally answer or ask your coding question, and hear the interviewer speak the answer back in real-time.")
 
         st.markdown("""
         <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 14px; margin-bottom: 16px;">
-            <p style="margin: 0; color: #166534; font-weight: 600;">✨ Zero Configuration Needed</p>
+            <p style="margin: 0; color: #166534; font-weight: 600;"> Zero Configuration Needed</p>
             <p style="margin: 4px 0 0 0; color: #15803d; font-size: 14px;">Uses your browser's native Web Speech Recognition & Audio Synthesis engine, connected directly to your local fine-tuned LoRA model.</p>
         </div>
         """, unsafe_allow_html=True)
@@ -429,7 +429,7 @@ elif nav_mode == "📞 LiveKit 1:1 Voice Interview Room":
         </head>
         <body>
             <div class="voice-box">
-                <button id="micBtn" class="mic-btn" onclick="toggleRecording()">🎤</button>
+                <button id="micBtn" class="mic-btn" onclick="toggleRecording()">Mic</button>
                 <div id="statusText" class="status">Click the microphone to speak to the AI Interviewer</div>
                 
                 <div class="transcript-card">
@@ -457,13 +457,13 @@ elif nav_mode == "📞 LiveKit 1:1 Voice Interview Room":
                     recognition.onstart = function() {{
                         isRecording = true;
                         document.getElementById('micBtn').classList.add('recording');
-                        document.getElementById('statusText').innerText = "🔴 Listening... Speak clearly into your mic.";
+                        document.getElementById('statusText').innerText = " Listening... Speak clearly into your mic.";
                     }};
 
                     recognition.onresult = async function(event) {{
                         const transcript = event.results[0][0].transcript;
                         document.getElementById('userSpeech').innerText = transcript;
-                        document.getElementById('statusText').innerText = "🧠 AI Interviewer is thinking (LoRA model)...";
+                        document.getElementById('statusText').innerText = " AI Interviewer is thinking (LoRA model)...";
 
                         try {{
                             const response = await fetch('{API_URL}/chat', {{
@@ -479,7 +479,7 @@ elif nav_mode == "📞 LiveKit 1:1 Voice Interview Room":
                             const data = await response.json();
                             const reply = data.answer || "Could you please elaborate on that?";
                             document.getElementById('agentSpeech').innerText = reply;
-                            document.getElementById('statusText').innerText = "🗣️ AI Interviewer is speaking...";
+                            document.getElementById('statusText').innerText = "️ AI Interviewer is speaking...";
 
                             // Speak answer back
                             window.speechSynthesis.cancel();
@@ -489,11 +489,11 @@ elif nav_mode == "📞 LiveKit 1:1 Voice Interview Room":
                             utterance.pitch = 1.0;
                             utterance.lang = 'en-US';
                             utterance.onend = function() {{
-                                document.getElementById('statusText').innerText = "✅ Finished speaking. Click mic to answer or follow up.";
+                                document.getElementById('statusText').innerText = " Finished speaking. Click mic to answer or follow up.";
                             }};
                             window.speechSynthesis.speak(utterance);
                         }} catch (err) {{
-                            document.getElementById('statusText').innerText = "⚠️ Error communicating with model backend: " + err;
+                            document.getElementById('statusText').innerText = "️ Error communicating with model backend: " + err;
                         }}
                     }};
 
@@ -527,7 +527,7 @@ elif nav_mode == "📞 LiveKit 1:1 Voice Interview Room":
         components.html(voice_widget_html, height=360)
 
     with voice_tab2:
-        st.subheader("🌐 Full LiveKit WebRTC Voice Room")
+        st.subheader(" Full LiveKit WebRTC Voice Room")
         st.write("Connect to a dedicated LiveKit WebRTC room powered by `livekit-agents` and your fine-tuned LoRA model.")
 
         lk_c1, lk_c2, lk_c3 = st.columns([2, 1, 1])
@@ -538,14 +538,14 @@ elif nav_mode == "📞 LiveKit 1:1 Voice Interview Room":
         with lk_c3:
             lk_identity = st.text_input("Candidate Identity:", value="candidate_keshav")
 
-        if st.button("🔑 Generate LiveKit Room Token", type="primary"):
+        if st.button(" Generate LiveKit Room Token", type="primary"):
             if backend_online:
                 try:
                     tok_resp = requests.get(f"{API_URL}/livekit/token?room={lk_room}&identity={lk_identity}", timeout=5)
                     if tok_resp.status_code == 200:
                         t_data = tok_resp.json()
                         st.session_state.lk_token = t_data["token"]
-                        st.success("✅ WebRTC Room Token Generated Successfully!")
+                        st.success(" WebRTC Room Token Generated Successfully!")
                     else:
                         st.error(f"Failed to generate token: {tok_resp.text}")
                 except Exception as ex:
@@ -604,8 +604,8 @@ elif nav_mode == "📞 LiveKit 1:1 Voice Interview Room":
                         <div id="lkStatus" class="call-status">Ready to connect WebRTC audio track</div>
                     </div>
                     <div>
-                        <button id="joinBtn" class="call-btn" onclick="connectLiveKit()">📞 Join Call</button>
-                        <button id="leaveBtn" class="hangup-btn" style="display:none;" onclick="disconnectLiveKit()">🔴 Leave</button>
+                        <button id="joinBtn" class="call-btn" onclick="connectLiveKit()"> Join Call</button>
+                        <button id="leaveBtn" class="hangup-btn" style="display:none;" onclick="disconnectLiveKit()"> Leave</button>
                     </div>
                 </div>
 
@@ -625,14 +625,14 @@ elif nav_mode == "📞 LiveKit 1:1 Voice Interview Room":
                                 if (track.kind === 'audio') {{
                                     const element = track.attach();
                                     document.body.appendChild(element);
-                                    document.getElementById('lkStatus').innerText = "🟢 Connected! Interviewer audio track live.";
+                                    document.getElementById('lkStatus').innerText = " Connected! Interviewer audio track live.";
                                 }}
                             }});
 
                             await room.connect(url, token);
                             await room.localParticipant.setMicrophoneEnabled(true);
 
-                            document.getElementById('lkStatus').innerText = "🟢 Connected! Mic active. Speaking to Voice Agent.";
+                            document.getElementById('lkStatus').innerText = " Connected! Mic active. Speaking to Voice Agent.";
                             document.getElementById('joinBtn').style.display = "none";
                             document.getElementById('leaveBtn').style.display = "inline-block";
                         }} catch (e) {{
@@ -657,7 +657,7 @@ elif nav_mode == "📞 LiveKit 1:1 Voice Interview Room":
 
         st.markdown("---")
         st.markdown("""
-        ### 🛠️ How to Launch the LiveKit Voice Agent Worker:
+        ### ️ How to Launch the LiveKit Voice Agent Worker:
         Your LiveKit agent worker script is saved at [`livekit/voice_agent.py`](file:///c:/Users/kesha/OneDrive/Desktop/finetuning%20project/livekit/voice_agent.py).
         
         To run it with your fine-tuned model:
@@ -671,10 +671,10 @@ elif nav_mode == "📞 LiveKit 1:1 Voice Interview Room":
 # ==============================================================================
 # MODE 4: Side-by-Side Model Comparison
 # ==============================================================================
-elif nav_mode == "⚖️ Model Comparison (Base vs Fine-Tuned)":
+elif nav_mode == "️ Model Comparison (Base vs Fine-Tuned)":
     st.markdown("""
     <div class="interview-header">
-        <h1>⚖️ Model Comparison: Base vs Fine-Tuned</h1>
+        <h1>️ Model Comparison: Base vs Fine-Tuned</h1>
         <p>Directly compare how the fine-tuned LoRA and QLoRA adapters dramatically improve answer structure, accuracy, and depth compared to the base model.</p>
     </div>
     """, unsafe_allow_html=True)
@@ -711,7 +711,7 @@ elif nav_mode == "⚖️ Model Comparison (Base vs Fine-Tuned)":
                             with col:
                                 m_name = item["model"].upper()
                                 st.markdown(f"### {m_name}")
-                                st.caption(f"⚡ Latency: {item['latency_ms']} ms")
+                                st.caption(f" Latency: {item['latency_ms']} ms")
                                 st.markdown(item["answer"])
                     else:
                         st.error(f"API Error {resp.status_code}: {resp.text}")
@@ -721,10 +721,10 @@ elif nav_mode == "⚖️ Model Comparison (Base vs Fine-Tuned)":
 # ==============================================================================
 # MODE 5: Benchmark & Metrics Dashboard
 # ==============================================================================
-elif nav_mode == "📊 Benchmark & Metrics Dashboard":
+elif nav_mode == " Benchmark & Metrics Dashboard":
     st.markdown("""
     <div class="interview-header">
-        <h1>📊 Empirical Benchmark Results & Trade-Offs</h1>
+        <h1> Empirical Benchmark Results & Trade-Offs</h1>
         <p>Comprehensive empirical performance data comparing Full Fine-Tuning, LoRA, QLoRA, and Base models trained on Colab T4 GPU.</p>
     </div>
     """, unsafe_allow_html=True)
@@ -744,10 +744,10 @@ elif nav_mode == "📊 Benchmark & Metrics Dashboard":
         with k4:
             st.metric("Adapter Size", "18.4 MB", "98% Compression")
 
-        st.subheader("📋 Empirical Experiment Results Table")
+        st.subheader(" Empirical Experiment Results Table")
         st.dataframe(df_metrics, use_container_width=True)
 
-        st.subheader("📈 Trade-off Visualizations")
+        st.subheader(" Trade-off Visualizations")
         c1, c2 = st.columns(2)
         with c1:
             st.markdown("#### Peak GPU Memory (GiB) by Method")
