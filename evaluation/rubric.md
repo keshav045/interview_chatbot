@@ -81,3 +81,4 @@ Evaluated on `evaluation/general_prompts.jsonl`:
 $$\Delta_{\text{forget}} = \text{Score}_{\text{base}} - \text{Score}_{\text{tuned}}$$
 - $\Delta_{\text{forget}} \approx 0$: No measurable catastrophic forgetting.
 - $\Delta_{\text{forget}} > 0.5$: Significant degradation in general world knowledge and reasoning.
+

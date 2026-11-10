@@ -80,8 +80,9 @@ class ModelManager:
     def generate_answer(
         self,
         variant: str,
-        question: str,
-        max_new_tokens: int = 300,
+        question: Optional[str] = None,
+        messages: Optional[list] = None,
+        max_new_tokens: int = 350,
         temperature: float = 0.2
     ) -> str:
         """
@@ -92,21 +93,21 @@ class ModelManager:
         - full: full fine-tuned model checkpoint
         """
         if not self.is_real_model_loaded:
-            return simulated_response(variant, question)
+            return simulated_response(variant, question=question, messages=messages)
 
         import torch
 
         if variant == "base":
             if self.peft_model is not None:
                 with self.peft_model.disable_adapter():
-                    return generate_with_model(self.peft_model, self.tokenizer, question, max_new_tokens, temperature)
+                    return generate_with_model(self.peft_model, self.tokenizer, question=question, messages=messages, max_new_tokens=max_new_tokens, temperature=temperature)
             elif self.base_model is not None:
-                return generate_with_model(self.base_model, self.tokenizer, question, max_new_tokens, temperature)
+                return generate_with_model(self.base_model, self.tokenizer, question=question, messages=messages, max_new_tokens=max_new_tokens, temperature=temperature)
 
         elif variant in ("lora", "qlora"):
             if self.peft_model is not None and variant in self.loaded_adapters:
                 self.peft_model.set_adapter(variant)
-                return generate_with_model(self.peft_model, self.tokenizer, question, max_new_tokens, temperature)
+                return generate_with_model(self.peft_model, self.tokenizer, question=question, messages=messages, max_new_tokens=max_new_tokens, temperature=temperature)
 
         elif variant == "full":
             if self.full_model is None and os.path.exists(FULL_FT_PATH):
@@ -118,10 +119,10 @@ class ModelManager:
                     device_map="auto"
                 )
             if self.full_model is not None:
-                return generate_with_model(self.full_model, self.tokenizer, question, max_new_tokens, temperature)
+                return generate_with_model(self.full_model, self.tokenizer, question=question, messages=messages, max_new_tokens=max_new_tokens, temperature=temperature)
 
         # Fallback if variant adapter is absent
-        return simulated_response(variant, question)
+        return simulated_response(variant, question=question, messages=messages)
 
 # Global manager instance
 manager = ModelManager()

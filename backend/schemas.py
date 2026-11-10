@@ -7,8 +7,9 @@ from pydantic import BaseModel, Field
 
 class ChatReq(BaseModel):
     model: str = Field("lora", pattern="^(base|lora|qlora|full)$", description="Model variant to query")
-    question: str = Field(..., min_length=3, max_length=2000, description="Technical interview question")
-    max_new_tokens: int = Field(300, ge=16, le=600, description="Max generated tokens")
+    question: Optional[str] = Field(None, min_length=1, max_length=4000, description="Technical interview question")
+    messages: Optional[List[Dict[str, str]]] = Field(None, description="Multi-turn conversation history")
+    max_new_tokens: int = Field(350, ge=16, le=800, description="Max generated tokens")
     temperature: float = Field(0.2, ge=0.0, le=1.0, description="Sampling temperature")
 
 class ChatRes(BaseModel):
@@ -64,3 +65,4 @@ class MetricRow(BaseModel):
     latency_ms_unmerged: Optional[float] = None
     latency_ms_merged: Optional[float] = None
     artifact_mb: Optional[float] = None
+
