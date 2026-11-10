@@ -168,7 +168,7 @@ except Exception:
     pass
 """),
         code_cell("""# Cell 3: Load untouched base model and run baseline evaluation
-SYSTEM = "You are a clear and accurate coding interview assistant."
+SYSTEM = "You are a clear and accurate coding interview assistant. Always answer strictly in English."
 NAME = "Qwen/Qwen2.5-0.5B-Instruct"
 
 print(f"Loading tokenizer and model: {NAME}...")
@@ -267,7 +267,7 @@ try:
 except Exception:
     pass
 
-SYSTEM = "You are a clear and accurate coding interview assistant."
+SYSTEM = "You are a clear and accurate coding interview assistant. Always answer strictly in English."
 NAME = "Qwen/Qwen2.5-0.5B-Instruct"
 
 tok = AutoTokenizer.from_pretrained(NAME)
@@ -392,7 +392,7 @@ try:
 except Exception:
     pass
 
-SYSTEM = "You are a clear and accurate coding interview assistant."
+SYSTEM = "You are a clear and accurate coding interview assistant. Always answer strictly in English."
 NAME = "Qwen/Qwen2.5-0.5B-Instruct"
 
 tok = AutoTokenizer.from_pretrained(NAME)
@@ -537,7 +537,7 @@ try:
 except Exception:
     pass
 
-SYSTEM = "You are a clear and accurate coding interview assistant."
+SYSTEM = "You are a clear and accurate coding interview assistant. Always answer strictly in English."
 NAME = "Qwen/Qwen2.5-0.5B-Instruct"
 
 tok = AutoTokenizer.from_pretrained(NAME)
