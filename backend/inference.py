@@ -6,7 +6,7 @@ Handles chat templating, tokenization, greedy/sampling generation, and fallback 
 import time
 from typing import Optional, Any
 
-SYSTEM_PROMPT = "You are a clear and accurate coding interview assistant."
+SYSTEM_PROMPT = "You are a clear and accurate coding interview assistant. Always answer strictly in English using professional technical terminology."
 
 def generate_with_model(
     model: Any,
