@@ -80,3 +80,4 @@ def test_code_executor_failing():
     code = "def solution(a, b):\n    return a + b\n" # bug: addition instead of multiplication
     test_asserts = "assert solution(3, 4) == 12\n"
     assert run_tests(code, test_asserts) is False
+

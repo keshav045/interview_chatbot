@@ -11,17 +11,26 @@ SYSTEM_PROMPT = "You are a clear and accurate coding interview assistant. Always
 def generate_with_model(
     model: Any,
     tokenizer: Any,
-    question: str,
-    max_new_tokens: int = 300,
+    question: Optional[str] = None,
+    messages: Optional[list] = None,
+    max_new_tokens: int = 350,
     temperature: float = 0.2
 ) -> str:
     """Generates an answer using Hugging Face Transformers model and tokenizer."""
     import torch
 
-    msgs = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": question}
-    ]
+    if messages and len(messages) > 0:
+        # Clone messages and ensure system prompt is present
+        msgs = []
+        if messages[0].get("role") != "system":
+            msgs.append({"role": "system", "content": SYSTEM_PROMPT})
+        for m in messages:
+            msgs.append({"role": m["role"], "content": m["content"]})
+    else:
+        msgs = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": question or "Provide an overview of technical coding interviews."}
+        ]
 
     # Apply standard Qwen chat template
     inputs = tokenizer.apply_chat_template(
@@ -58,12 +67,19 @@ def generate_with_model(
         gen_tokens = out[0][input_ids.shape[1]:]
         return tokenizer.decode(gen_tokens, skip_special_tokens=True).strip()
 
-def simulated_response(variant: str, question: str) -> str:
+def simulated_response(variant: str, question: Optional[str] = None, messages: Optional[list] = None) -> str:
     """
     High-fidelity simulated response generator used when model weights
     have not yet been downloaded to the local CPU machine.
     Demonstrates the difference in style and precision between Base, LoRA, QLoRA, and Full FT.
     """
+    if not question and messages:
+        # Extract latest user message
+        for m in reversed(messages):
+            if m.get("role") == "user":
+                question = m.get("content", "")
+                break
+    question = question or "Explain Python coding best practices."
     q_lower = question.lower()
     
     style_intros = {

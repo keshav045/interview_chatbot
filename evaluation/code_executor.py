@@ -115,3 +115,4 @@ if __name__ == "__main__":
     print("Self-test code executor:")
     passed = run_tests(sample_code, sample_tests)
     print("Test passed:", passed)
+

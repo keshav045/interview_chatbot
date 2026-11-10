@@ -81,6 +81,7 @@ def chat(req: ChatReq):
             text = manager.generate_answer(
                 variant=req.model,
                 question=req.question,
+                messages=req.messages,
                 max_new_tokens=req.max_new_tokens,
                 temperature=req.temperature
             )
@@ -127,39 +128,133 @@ def get_metrics():
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error reading metrics: {e}")
 
+# Preloaded interview question bank from dataset
+QUESTION_BANK = {}
+def load_question_bank():
+    global QUESTION_BANK
+    candidates = ["dataset/processed/test.jsonl", "dataset/processed/train.jsonl"]
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                df = pd.read_json(path, lines=True)
+                for cat, group in df.groupby("category"):
+                    if cat not in QUESTION_BANK:
+                        QUESTION_BANK[cat] = []
+                    QUESTION_BANK[cat].extend(group["instruction"].dropna().tolist())
+            except Exception:
+                pass
+
+load_question_bank()
+
 @app.post("/interview", response_model=InterviewTurnRes)
 def interview_turn(req: InterviewTurnReq):
     """
     Practice mode turn: evaluates user's response, generates constructive feedback,
     and returns a next technical interview question.
     """
+    import random
+
+    # Default fallback questions if dataset bank is empty
+    default_cat_questions = {
+        "Python": [
+            "Explain Python decorators and show a working example with @functools.wraps.",
+            "Explain the difference between mutable and immutable types in Python with memory implications.",
+            "How does Python's GIL impact multithreading and how do you achieve true CPU parallelism?",
+            "Explain how generator functions work and why they optimize memory usage."
+        ],
+        "DSA and algorithms": [
+            "How would you detect a cycle in a singly linked list in O(1) auxiliary space?",
+            "Explain the Two Sum problem and compare the O(N^2) brute-force with the O(N) hash map approach.",
+            "How does quicksort partition work and what is its worst-case time complexity?",
+            "Explain the difference between Breadth-First Search (BFS) and Depth-First Search (DFS) in graph traversal."
+        ],
+        "Machine learning and deep learning": [
+            "Explain why cross-entropy loss is preferred over mean squared error for classification.",
+            "What is the vanishing gradient problem and how do ReLU and residual connections mitigate it?",
+            "Explain the difference between L1 (Lasso) and L2 (Ridge) regularization."
+        ],
+        "NLP and generative AI": [
+            "What is the architectural difference between LoRA and QLoRA, and why does QLoRA use NF4 quantization?",
+            "Explain the Self-Attention mechanism in the Transformer architecture.",
+            "What is catastrophic forgetting during LLM fine-tuning and how do parameter-efficient methods prevent it?"
+        ],
+        "SQL and databases": [
+            "Explain the difference between clustered and non-clustered indexes in relational databases.",
+            "What are ACID properties in database transactions and how is isolation implemented?",
+            "When would you use an INNER JOIN vs a LEFT JOIN, and how do they impact query execution?"
+        ],
+        "Debugging and code review": [
+            "What is a race condition, and how does a mutex or threading lock eliminate it?",
+            "How do you profile and diagnose memory leaks in a Python service in production?",
+            "What is the difference between a process and a thread from an OS memory perspective?"
+        ]
+    }
+
+    pool = QUESTION_BANK.get(req.category, default_cat_questions.get(req.category, default_cat_questions["Python"]))
+    if not pool:
+        pool = default_cat_questions["Python"]
+
     feedback = None
     sample_answer = None
 
     if req.question and req.user_response:
-        feedback = (
-            f"Strong effort on explaining '{req.question[:50]}...'. "
-            "To reach top-tier interview standard: 1) Explicitly state time and space complexity upfront; "
-            "2) Highlight edge cases (e.g. empty inputs or concurrency bounds)."
-        )
-        sample_answer = manager.generate_answer(
-            variant="lora",
-            question=req.question,
-            max_new_tokens=250,
-            temperature=0.2
-        )
+        resp_lower = req.user_response.lower()
+        has_complexity = any(term in resp_lower for term in ["o(", "complexity", "time:", "space:", "big o", "o(n", "o(1)"])
+        has_edge_cases = any(term in resp_lower for term in ["edge case", "empty", "null", "none", "boundary", "zero", "overflow"])
+        has_code = "```" in req.user_response or "def " in req.user_response or "return" in req.user_response or "for " in req.user_response
 
-    # Next question recommendation
-    category_questions = {
-        "Python": "Explain the difference between mutable and immutable types in Python with memory implications.",
-        "DSA and algorithms": "How would you detect a cycle in a singly linked list in O(1) auxiliary space?",
-        "Machine learning and deep learning": "Explain why cross-entropy loss is preferred over mean squared error for classification.",
-        "NLP and generative AI": "What is the difference between LoRA and QLoRA, and why does QLoRA use NF4 quantization?",
-        "SQL and databases": "Explain the difference between clustered and non-clustered indexes.",
-        "Debugging and code review": "What is a race condition, and how does a mutex or threading lock eliminate it?"
-    }
+        strengths = []
+        improvements = []
 
-    next_q = category_questions.get(req.category, "Explain your approach to diagnosing memory leaks in production.")
+        if len(req.user_response.strip().split()) > 25:
+            strengths.append("Thorough conceptual explanation")
+        if has_complexity:
+            strengths.append("Clear Big-O complexity consideration")
+        else:
+            improvements.append("Explicitly state runtime (time) and memory (space) Big-O complexities upfront")
+
+        if has_edge_cases:
+            strengths.append("Proactively highlighted edge cases and boundary conditions")
+        else:
+            improvements.append("Mention potential edge cases (e.g. empty inputs, null values, or large datasets)")
+
+        if not has_code and ("code" in req.question.lower() or "implement" in req.question.lower()):
+            improvements.append("Include a concise, working code snippet to demonstrate implementation mastery")
+
+        score = 5
+        if not has_complexity:
+            score -= 1
+        if not has_edge_cases:
+            score -= 1
+        if len(req.user_response.strip().split()) < 20:
+            score -= 1
+        score = max(score, 2)
+
+        verdict = "Strong Hire (Exemplary)" if score >= 4 else "Lean Hire (Good Foundation)" if score == 3 else "Needs Improvement"
+
+        feedback_parts = [
+            f"### Interview Evaluation: {score}/5 — **{verdict}**",
+            f"**Candidate Strengths:** {', '.join(strengths) if strengths else 'Addresses the core topic directly.'}",
+        ]
+        if improvements:
+            feedback_parts.append(f"**Areas to Elevate to Senior Standard:**\n" + "\n".join(f"- {imp}" for imp in improvements))
+        else:
+            feedback_parts.append("**Areas to Elevate:** Excellent senior-level response covering both theoretical depth and practical constraints.")
+
+        feedback = "\n\n".join(feedback_parts)
+
+        # Generate reference answer from fine-tuned LoRA model
+        with gen_lock:
+            sample_answer = manager.generate_answer(
+                variant="lora",
+                question=req.question,
+                max_new_tokens=300,
+                temperature=0.2
+            )
+
+    # Pick a fresh next question distinct from current
+    available_next = [q for q in pool if q != req.question]
+    next_q = random.choice(available_next) if available_next else pool[0]
 
     return InterviewTurnRes(
         category=req.category,
@@ -173,3 +268,4 @@ def interview_turn(req: InterviewTurnReq):
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("backend.main:app", host="0.0.0.0", port=8000, reload=True)
+

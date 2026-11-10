@@ -67,3 +67,4 @@ To guarantee scientific comparability and eliminate confounding variables, all e
 
 1. **Ablation on Rank ($r=8, 16, 64$)**: Preliminary runs show rank 16 provides the optimal expressivity-to-memory trade-off; higher ranks ($r=64$) showed signs of early overfitting on the 830-example training set.
 2. **Generalization to 1.5B+ Models**: While Qwen2.5-0.5B validated the relative ranking (Full FT $\approx$ LoRA > QLoRA > Base), QLoRA's gap to LoRA may narrow on larger architectures where quantization loss is mitigated by parameter redundancy.
+
