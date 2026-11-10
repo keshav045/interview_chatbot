@@ -51,7 +51,7 @@ class ModelManager:
             print(f"Loading base model on {dev}...")
             self.base_model = AutoModelForCausalLM.from_pretrained(
                 BASE_MODEL_NAME,
-                torch_dtype=dtype,
+                dtype=dtype,
                 device_map=dev
             )
 
@@ -114,7 +114,7 @@ class ModelManager:
                 print(f"Lazy loading full fine-tuned model from {FULL_FT_PATH}...")
                 self.full_model = AutoModelForCausalLM.from_pretrained(
                     FULL_FT_PATH,
-                    torch_dtype=torch.float32,
+                    dtype=torch.float32,
                     device_map="auto"
                 )
             if self.full_model is not None:
@@ -128,3 +128,4 @@ manager = ModelManager()
 
 def get_model_manager() -> ModelManager:
     return manager
+
