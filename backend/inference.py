@@ -24,11 +24,21 @@ def generate_with_model(
     ]
 
     # Apply standard Qwen chat template
-    ids = tokenizer.apply_chat_template(
+    inputs = tokenizer.apply_chat_template(
         msgs,
         add_generation_prompt=True,
         return_tensors="pt"
-    ).to(model.device)
+    )
+
+    if hasattr(inputs, "input_ids"):
+        input_ids = inputs.input_ids.to(model.device)
+        attention_mask = inputs.attention_mask.to(model.device) if hasattr(inputs, "attention_mask") else None
+    elif isinstance(inputs, dict):
+        input_ids = inputs["input_ids"].to(model.device)
+        attention_mask = inputs["attention_mask"].to(model.device) if "attention_mask" in inputs else None
+    else:
+        input_ids = inputs.to(model.device)
+        attention_mask = None
 
     do_sample = temperature > 0.05
     gen_kwargs = {
@@ -36,14 +46,16 @@ def generate_with_model(
         "do_sample": do_sample,
         "pad_token_id": tokenizer.eos_token_id
     }
+    if attention_mask is not None:
+        gen_kwargs["attention_mask"] = attention_mask
     if do_sample:
         gen_kwargs["temperature"] = temperature
         gen_kwargs["top_p"] = 0.9
 
     with torch.no_grad():
-        out = model.generate(ids, **gen_kwargs)
+        out = model.generate(input_ids, **gen_kwargs)
         # Extract generated continuation only (skip prompt tokens)
-        gen_tokens = out[0][ids.shape[1]:]
+        gen_tokens = out[0][input_ids.shape[1]:]
         return tokenizer.decode(gen_tokens, skip_special_tokens=True).strip()
 
 def simulated_response(variant: str, question: str) -> str:
@@ -143,3 +155,4 @@ def simulated_response(variant: str, question: str) -> str:
             "Caveats:\n"
             "Be prepared to explain why this approach was selected over alternative implementations."
         )
+
