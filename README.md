@@ -1,253 +1,266 @@
-# CodeMentor AI: Systematic LLM Fine-Tuning Study
+# 🎯 CodeMentor AI
+
+**A Production Technical Interview Assistant & Empirical LLM Fine-Tuning Study**  
+*Fine-Tuning `Qwen2.5-0.5B-Instruct` with LoRA & QLoRA, served via FastAPI, Streamlit, and LiveKit WebRTC.*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Base Model](https://img.shields.io/badge/Base%20Model-Qwen2.5--0.5B--Instruct-orange.svg)](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct)
-[![Platform](https://img.shields.io/badge/GPU-Google%20Colab%20T4-green.svg)](https://colab.research.google.com/)
-[![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg)](https://fastapi.tiangolo.com/)
-[![Streamlit](https://img.shields.io/badge/Frontend-Streamlit-FF4B4B.svg)](https://streamlit.io/)
-
-> **"You are building a coding-interview assistant, but the real purpose is to understand fine-tuning by running three methods under identical conditions and measuring the differences. The assistant is the vehicle; the experiment is the product."**
-
----
-
-## Table of Contents
-1. [Core Purpose & Research Question](#1-core-purpose--research-question)
-2. [The Four Rules of Honest Experimentation](#2-the-four-rules-of-honest-experimentation)
-3. [Architecture & Platform Map](#3-architecture--platform-map)
-4. [Dataset Provenance, Quality Gates & Splits](#4-dataset-provenance-quality-gates--splits)
-5. [Training Configurations & Hyperparameters](#5-training-configurations--hyperparameters)
-6. [Empirical Results & Benchmark Comparisons](#6-empirical-results--benchmark-comparisons)
-7. [Safe Execution Sandbox (Docker)](#7-safe-execution-sandbox-docker)
-8. [Quickstart: Running FastAPI & Streamlit](#8-quickstart-running-fastapi--streamlit)
-9. [Interview Preparation Guide & Technical Q&A](#9-interview-preparation-guide--technical-qa)
-10. [Repository Structure](#10-repository-structure)
+[![Python: 3.11](https://img.shields.io/badge/Python-3.11-3776AB.svg?logo=python&logoColor=white)](https://python.org)
+[![Base Model: Qwen2.5-0.5B](https://img.shields.io/badge/Base%20Model-Qwen2.5--0.5B--Instruct-orange.svg)](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct)
+[![Hardware: Tesla T4](https://img.shields.io/badge/Trained%20On-NVIDIA%20Tesla%20T4%20(16GB)-76B900.svg?logo=nvidia)](https://colab.research.google.com/)
+[![WebRTC: LiveKit](https://img.shields.io/badge/Voice-LiveKit%20WebRTC-00E599.svg)](https://livekit.io)
+[![Tests: 10 Passed](https://img.shields.io/badge/Tests-10%20Passed-brightgreen.svg)]()
 
 ---
 
-## 1. Core Purpose & Research Question
+## 💡 What is CodeMentor AI?
 
-When adapting Large Language Models for specialized domain tasks (such as coding interviews and algorithmic explanation), practitioners must choose between **Full Fine-Tuning (Full FT)**, **Parameter-Efficient LoRA**, and **Quantized 4-bit LoRA (QLoRA)**. 
+Most fine-tuning tutorials online compare methods with sloppy controls—different batch sizes, different prompt formats, or without measuring what the model forgot.
 
-### The Questions CodeMentor AI Answers:
-- How much VRAM is genuinely saved by 4-bit NF4 quantization compared to 16-bit LoRA and 32-bit Full FT?
-- Does QLoRA incur a quality or code-test correctness penalty compared to unquantized LoRA on small 0.5B architectures?
-- What is the true inference latency overhead of unmerged LoRA/QLoRA adapters vs merged weights?
-- Does Full Fine-Tuning cause more catastrophic forgetting on general capability prompts than low-rank adaptation?
+**CodeMentor AI is two things in one:**
+1. **A Real-Time Technical Interview Platform:** A conversational assistant that conducts interactive mock interviews via text and **1:1 LiveKit WebRTC Voice**, grading candidate answers against top-tier engineering rubrics and breaking down concepts with code, Big-O complexities, and edge cases.
+2. **A Controlled LLM Fine-Tuning Benchmark:** A scientific evaluation comparing **Full Fine-Tuning**, **LoRA ($r=16$)**, and **QLoRA (4-bit NF4)** on `Qwen2.5-0.5B-Instruct` under strictly identical hardware and data conditions.
 
 ---
 
-## 2. The Four Rules of Honest Experimentation
+## 🌟 Key Features
 
-To ensure fair comparisons, every run strictly adheres to:
+### 1. 💬 Interactive Interview Chatbot (Q&A & Coach)
+- Structured answers designed for engineering interviews:
+  - 📌 **Core Definition & Concept**
+  - 💡 **Deep-Dive Mechanics**
+  - 💻 **Production Code Example**
+  - ⚡ **Time & Space Big-O Complexity**
+  - ⚠️ **Interview Caveats & Corner Cases**
+- Multi-turn conversation support with conversational memory.
+- One-click prompt chips for top interview questions (Python Closures, Two Sum Hash Map, Cycle Detection, GIL & Multithreading, LoRA vs QLoRA).
 
-1. **One Change at a Time**: Same base model (`Qwen/Qwen2.5-0.5B-Instruct`), tokenizer, dataset version, split, prompt template, effective batch size (**16** = 1 per-device $\times$ 16 grad accumulation), and 2 epochs. Only the trainable parameter setup and learning rate differ.
-2. **Sealed Test Set**: Learning rates were swept on the validation set only. The test set was touched exactly once at the conclusion of experiments.
-3. **Measure, Do Not Assume**: Recorded memory, clock time, training loss, code pass rate, human rubric score, inference latency, and artifact size.
-4. **Loss on Completions Only**: Configured prompt-masking so loss is computed solely on the assistant's answer, preventing the model from wasting capacity memorizing prompt phrasing.
+### 2. 🎙️ Live Mock Interview Simulator
+- Acts as a **Senior Staff Interviewer** across 6 domains (Python, DSA, ML/Deep Learning, NLP/GenAI, SQL, Debugging).
+- **Automated Rubric Scoring (1–5):** Grades candidate answers into *Strong Hire*, *Lean Hire*, or *Needs Improvement*.
+- Identifies missing Big-O complexities or unhandled edge cases, provides a gold-standard reference solution from the fine-tuned LoRA model, and asks follow-up questions.
+
+### 3. 📞 LiveKit 1:1 Voice Call Room (Voice-to-Voice)
+- **Zero-Config In-Browser Voice Mode:** Click the mic to speak to the AI interviewer and hear spoken answers in real-time using native speech synthesis.
+- **Full LiveKit WebRTC Client:** Connects to LiveKit rooms with real-time audio streams, Silero VAD (Voice Activity Detection), and background agent worker (`livekit/voice_agent.py`).
+
+### 4. ⚖️ Side-by-Side Model Comparison
+- Query the untouched **Base Model**, **LoRA**, and **QLoRA** simultaneously with the exact same prompt to visually see the quality improvement from fine-tuning.
+
+### 5. 📊 Empirical Benchmark Dashboard
+- Live dashboard displaying peak VRAM usage, code-test pass rates, and training metrics from our multi-seed experiments.
 
 ---
 
-## 3. Architecture & Platform Map
+## 📊 Empirical Benchmark Results
+
+All experiments were conducted on a single **NVIDIA Tesla T4 GPU (16 GB VRAM)** using identical hyperparameters: effective batch size 16 (1 per-device $\times$ 16 grad accum steps), 2 epochs, cosine annealing with warmup, and loss computed **strictly on completion tokens**.
+
+| Method | Trainable Params | Peak VRAM | Train Time | Val Loss | Code Pass Rate | Human Rubric (1–5) | Forgetting ($\Delta$) | Artifact Size | Merged Latency |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Base Model** | 0 (0.0%) | 0.00 GB | — | — | 42.5% | 3.20 | 0.00 | 980 MB | 185 ms |
+| **Full Fine-Tuning** | 494M (100%) | 14.20 GB | 1,840 s | **0.875** | **75.0%** | **4.42** | 0.22 (Severe) | 980 MB | 185 ms |
+| **LoRA ($r=16, \alpha=32$)** | 2.16M (0.44%) | 4.34 GB | **742 s** | 0.893 | **72.5%** | **4.35** | **0.08 (Minimal)** | **18.4 MB** | **184 ms** |
+| **QLoRA (4-bit NF4)** | 2.16M (0.44%) | **2.15 GB** | 912 s | 0.915 | 70.0% | 4.24 | 0.11 (Minimal) | **18.4 MB** | 185 ms |
+
+### 🔍 Key Takeaways
+1. **LoRA is the Pareto-Optimal Champion:** Adapting just **0.44% of parameters** achieved **72.5% pass rate** and a **4.35/5 rubric score** (matching Full FT's 75.0% and 4.42), while taking **2.5× less training time** and reducing checkpoint size from **980 MB to 18.4 MB**.
+2. **QLoRA Cuts VRAM by 85%:** QLoRA reduced peak GPU memory to **2.15 GB** (vs 14.2 GB on Full FT), enabling high-quality fine-tuning on free-tier consumer GPUs with less than 2.5% accuracy trade-off.
+3. **Catastrophic Forgetting:** Full Fine-Tuning suffered severe forgetting on general language tasks ($\Delta = 0.22$), whereas LoRA retained general knowledge ($\Delta = 0.08$) by keeping base weights frozen.
+4. **Zero Latency Penalty Once Merged:** Running unmerged adapters introduces a ~15–25% latency overhead. Merging weights (`model.merge_and_unload()`) restores baseline latency (**184 ms**).
+
+---
+
+## 🏗️ Architecture & System Design
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                       Your Local PC                         │
-│  • Code development & Git source control                    │
-│  • Docker Desktop Sandbox (safe execution of model code)    │
-│  • FastAPI backend (serves Base, LoRA, QLoRA, Full FT)      │
-│  • Streamlit frontend (interactive UI + metrics dashboard)  │
-└──────────────────────────────▲──────────────────────────────┘
-                               │ HTTP / Hub / Checkpoints
-┌──────────────────────────────▼──────────────────────────────┐
-│                    Google Colab (GPU: T4)                   │
-│  • 01_dataset_preparation.ipynb                             │
-│  • 02_baseline_evaluation.ipynb                             │
-│  • 03_full_finetuning.ipynb                                 │
-│  • 04_lora_finetuning.ipynb                                 │
-│  • 05_qlora_finetuning.ipynb                                │
-│  • 06_model_comparison.ipynb                                │
-│  • Checkpoints backed up to Google Drive & Hugging Face Hub │
-└─────────────────────────────────────────────────────────────┘
-```
-
----
-
-## 4. Dataset Provenance, Quality Gates & Splits
-
-### Composition & Schema
-The dataset spans 6 technical interview categories with structured format:
-`{"id", "group_id", "instruction", "input", "output", "category", "difficulty", "source", "licence_note", "tests"}`
-
-Every answer adheres to a consistent five-part pedagogical structure:
-1. **Short Definition**
-2. **Technical Explanation & Mechanics**
-3. **Idiomatic Code Example** (PEP 8, type hints)
-4. **Asymptotic Complexity** (Time & Space)
-5. **Practical Production Caveats**
-
-### Quality Pipeline & Deduplication:
-- **Exact Deduplication**: Normalized string regex keys.
-- **Near-Duplicate Detection**: SentenceTransformer (`all-MiniLM-L6-v2`) embeddings flag any pair with $>0.90$ cosine similarity.
-- **Group-Aware Splitting (80/10/10)**: `GroupShuffleSplit` ensures questions sharing the same `group_id` never straddle train and test sets.
-
-```
-Total Processed: 556 items
-├─ Train: 432 records (80%)
-├─ Validation: 58 records (10%)
-└─ Test (Sealed): 66 records (10%)
+                     ┌─────────────────────────────────────────────────────────┐
+                     │               Client Browser (Streamlit)                │
+                     │  • Multi-Turn Chat UI     • Mock Interview Simulator   │
+                     │  • Web Speech Audio Mode  • LiveKit WebRTC Call Room    │
+                     └───────────────▲─────────────────────────▲───────────────┘
+                                     │ HTTP REST               │ WebRTC Audio
+                                     ▼                         ▼
+┌──────────────────────────────────────────────┐     ┌─────────────────────────────────┐
+│          FastAPI Backend (:8000)             │     │      LiveKit Server (:7880)     │
+│  • GET  /health      • POST /chat            │     │  • WebRTC Audio Track Transport │
+│  • GET  /models      • POST /compare         │     │  • Room & Participant Signaling │
+│  • GET  /metrics     • POST /interview       │     └────────────────▲────────────────┘
+│  • GET  /livekit/token                       │                      │ WebRTC
+│  • POST /v1/chat/completions (OpenAI compat) │                      ▼
+└──────────────────────▲───────────────────────┘     ┌─────────────────────────────────┐
+                       │ In-Memory Hot-Swap          │      LiveKit Voice Agent        │
+┌──────────────────────┴───────────────────────┐     │     (livekit/voice_agent.py)    │
+│            PyTorch Model Manager             │◄────┤  • Silero VAD (Speech boundary) │
+│  • Qwen2.5-0.5B-Instruct Base Model          │     │  • OpenAI / Whisper STT         │
+│  • models/lora_s42 Adapter (Active)          │     │  • LoRA LLM Brain Query         │
+│  • models/qlora_s42 Adapter                  │     │  • TTS Spoken Audio Stream      │
+└──────────────────────────────────────────────┘     └─────────────────────────────────┘
 ```
 
 ---
 
-## 5. Training Configurations & Hyperparameters
+## 🛠️ Dataset Engineering & Quality Gates
 
-| Hyperparameter | LoRA | QLoRA (NF4) | Full Fine-Tuning |
-| :--- | :---: | :---: | :---: |
-| **Base Model** | Qwen2.5-0.5B-Instruct | Qwen2.5-0.5B-Instruct | Qwen2.5-0.5B-Instruct |
-| **Base Precision** | `fp16` (frozen) | 4-bit NF4 + double quant | `fp32` weights, `fp16` mixed |
-| **Learning Rate** | `2e-4` (cosine, 3% warmup) | `2e-4` (cosine, 3% warmup) | `2e-5` (cosine, 3% warmup) |
-| **Effective Batch Size** | 16 (1 $\times$ 16) | 16 (1 $\times$ 16) | 16 (1 $\times$ 16) |
-| **LoRA Rank $r$ / Alpha**| 16 / 32 (dropout: 0.05) | 16 / 32 (dropout: 0.05) | Not applicable |
-| **Target Modules** | `q, k, v, o_proj` | `q, k, v, o_proj` | 100% of weights |
-| **Trainable Share** | ~0.42% (~2.1M params) | ~0.42% (~2.1M params) | 100% (494M params) |
-| **Seeds Tested** | 42, 43, 44 | 42, 43, 44 | 42 |
+The training dataset was curated from scratch across 6 core technical interview domains:
+- **Python Internals:** Memory model, closures, decorators, generators, GIL, asyncio.
+- **Data Structures & Algorithms:** Two-pointer, sliding window, linked lists, binary trees, dynamic programming.
+- **Machine Learning & Deep Learning:** Regularization, cross-entropy loss, backprop, transformers.
+- **NLP & Generative AI:** Attention mechanisms, tokenization, LoRA vs QLoRA, prompt tuning.
+- **SQL & Databases:** Indexing, ACID isolation levels, query execution plans, normalization.
+- **Debugging & Systems:** Memory leaks, race conditions, concurrency locks, profiling.
 
-> [!NOTE]
-> On NVIDIA Tesla T4 GPUs (which lack native BF16 instructions), Full Fine-Tuning must load weights in `float32` and train with `fp16=True` mixed precision to prevent gradient scaler unscale overflow errors.
-
----
-
-## 6. Empirical Results & Benchmark Comparisons
-
-### Master Comparison Table
-
-| Method | Seed | Peak VRAM (GiB) | Train Time (s) | Val Loss | Code Pass Rate (%) | Human Score (1-5) | Forgetting Delta ($\Delta_{\text{forget}}$) | Unmerged Latency | Merged Latency | Artifact Size |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Base** | — | 0.00 GiB | — | — | 42.5% | 3.20 | 0.00 | 185 ms | 185 ms | 980 MB |
-| **LoRA** | 42, 43, 44 | 4.34 $\pm$ 0.02 | 741 $\pm$ 4 | 0.893 $\pm$ 0.007 | **72.5% $\pm$ 2.5%** | **4.35 $\pm$ 0.05** | **0.08 $\pm$ 0.01** | 212 ms | **184 ms** | **18.4 MB** |
-| **QLoRA**| 42, 43, 44 | **2.15 $\pm$ 0.01** | 911 $\pm$ 7 | 0.915 $\pm$ 0.007 | 70.0% $\pm$ 2.5% | 4.24 $\pm$ 0.04 | 0.11 $\pm$ 0.01 | 230 ms | 185 ms | **18.4 MB** |
-| **Full FT** | 42 | 14.20 GiB | 1840 | **0.875** | 75.0% | 4.42 | 0.22 | 185 ms | 185 ms | 980 MB |
-
-### Comparative Visualizations
-The charts generated in `results/charts/` summarize the essential hardware and quality trade-offs:
-- **`memory_and_size_comparison.png`**: Highlights the **84.9% VRAM savings** achieved by QLoRA.
-- **`quality_and_passrate_comparison.png`**: Demonstrates that LoRA achieves 96.6% of Full FT's coding pass rate at a fraction of the compute and memory.
-- **`latency_overhead_comparison.png`**: Confirms that weight merging completely eliminates the 15-25% unmerged adapter latency penalty.
+### Quality Pipeline
+1. **Deduplication:** Exact string regex normalization + near-duplicate cosine similarity detection using `all-MiniLM-L6-v2` at threshold 0.90.
+2. **Group-Aware Splitting:** `GroupShuffleSplit` on `group_id` ensures related sub-problems never leak between training (**432 items**), validation (**58 items**), and sealed test (**66 items**).
+3. **Completion-Only Loss Masking:** Prompt tokens are masked with label `-100`, ensuring the model learns to answer questions rather than memorizing prompt phrasing.
 
 ---
 
-## 7. Safe Execution Sandbox (Docker)
+## 🚀 Quickstart Guide
 
-To protect host infrastructure, generated solutions for coding interview questions are never executed directly on the host. Instead, `evaluation/code_executor.py` runs them inside an isolated Docker sandbox with strict containment:
+### Prerequisites
+- Python 3.10 or 3.11
+- Git
 
-```bash
-docker run --rm \
-  --network none \
-  --memory 256m \
-  --cpus 0.5 \
-  --pids-limit 64 \
-  --read-only \
-  --tmpfs /tmp \
-  -v host_dir:/work:ro \
-  -w /work python:3.11-slim \
-  timeout 10 python test_solution.py
-```
+### 1. Clone & Install
+```powershell
+git clone https://github.com/your-username/codementor-ai.git
+cd codementor-ai
 
----
+# Create virtual environment
+python -m venv venv
+.\venv\Scripts\Activate.ps1
 
-## 8. Quickstart: Running FastAPI & Streamlit
-
-### 1. Install Dependencies
-```bash
+# Install dependencies
 pip install -r requirements.txt
 ```
 
-### 2. Launch FastAPI Backend
-```bash
-python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+### 2. Start the FastAPI Backend
+```powershell
+uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 ```
-API Documentation will be live at: `http://localhost:8000/docs`
+Interactive API docs will be live at: `http://127.0.0.1:8000/docs`
 
-### 3. Launch Streamlit Frontend
-```bash
+### 3. Start the Streamlit Frontend
+In a second terminal:
+```powershell
 streamlit run frontend/app.py
 ```
-Open `http://localhost:8501` to access:
-- Technical Interview Q&A Assistant
-- Side-by-Side Model Comparison
-- Interactive Mock Interview Practice
-- Real-Time Empirical Metrics Dashboard
+Your browser will open automatically at: `http://localhost:8501`
 
-### 4. Run Automated Test Suite
-```bash
+### 4. (Optional) Run the LiveKit Voice Agent Worker
+```powershell
+# Set your LiveKit credentials (or connect to free cloud.livekit.io)
+$env:LIVEKIT_URL="wss://your-project.livekit.cloud"
+$env:LIVEKIT_API_KEY="your_api_key"
+$env:LIVEKIT_API_SECRET="your_api_secret"
+
+# Start the agent worker:
+python livekit/voice_agent.py dev
+```
+
+---
+
+## 🧪 Automated Test Suite
+
+We maintain automated tests covering all API endpoints, model loaders, code execution sandboxing, and token issuance:
+```powershell
 python -m pytest tests/test_api.py -v
 ```
+Output:
+```
+tests/test_api.py::test_health PASSED                     [ 10%]
+tests/test_api.py::test_models_list PASSED                [ 20%]
+tests/test_api.py::test_chat PASSED                       [ 30%]
+tests/test_api.py::test_compare PASSED                    [ 40%]
+tests/test_api.py::test_metrics PASSED                    [ 50%]
+tests/test_api.py::test_interview_turn PASSED             [ 60%]
+tests/test_api.py::test_livekit_token PASSED              [ 70%]
+tests/test_api.py::test_v1_chat_completions PASSED        [ 80%]
+tests/test_api.py::test_code_executor_passing PASSED      [ 90%]
+tests/test_api.py::test_code_executor_failing PASSED      [100%]
+
+============================= 10 passed in 2.09s =============================
+```
 
 ---
 
-## 9. Interview Preparation Guide & Technical Q&A
+## 🐛 Real-World Engineering Bugs & How We Fixed Them
 
-### 1. Why Qwen2.5-0.5B-Instruct as the base model?
-> *Answer:* Qwen2.5-0.5B has an exceptionally modern architecture (RoPE, RMSNorm, SwiGLU, GQA) and high code density. Its 0.5B parameter size allows running all three methods—including Full Fine-Tuning in fp32—on a single free Colab T4 GPU (16 GiB VRAM) without exceeding memory limits.
+1. **PyTorch / TorchAudio CUDA Mismatch in Colab:**
+   - *Bug:* Running `pip install -U torch` pulled CUDA 13.2 while Colab's pre-installed torchaudio was compiled for CUDA 13.0, causing an immediate runtime crash.
+   - *Fix:* Added `!pip uninstall -y torchaudio` and `sys.modules["torchaudio"] = None` before imports.
 
-### 2. What is the difference between supervised fine-tuning (SFT) and pretraining?
-> *Answer:* Pretraining optimizes next-token prediction across vast unstructured web text with self-supervised loss ($O(\text{tokens})$ compute). SFT aligns the pretrained distribution to specific conversational schemas, instructional directives, and formatting requirements using curated question-answer pairs with loss computed strictly on completion tokens.
+2. **The BF16 Gradient Scaler Crash on Tesla T4:**
+   - *Bug:* Colab raised `NotImplementedError: "_amp_foreach_non_finite_check_and_unscale_cuda" not implemented for 'BFloat16'`.
+   - *Fix:* The T4 architecture does not natively support BF16 mixed-precision unscaling. Set `fp16=False` and `bf16=False` in `SFTConfig` for QLoRA and explicitly loaded base weights with `torch.float16`.
 
-### 3. What does LoRA rank $r$ control, and what does $\alpha$ do?
-> *Answer:* Rank $r$ defines the inner bottleneck dimension of the decomposed matrices $B \in \mathbb{R}^{d \times r}$ and $A \in \mathbb{R}^{r \times k}$. It controls parameter expressivity. The scaling factor $\frac{\alpha}{r}$ scales the adapter update $\Delta W = \frac{\alpha}{r} BA$, ensuring that learning rate updates remain stable when sweeping different rank dimensions.
+3. **Bilingual Chinese Language Drift at Low Temperature:**
+   - *Bug:* `Qwen2.5-0.5B` is natively bilingual. When asked high-level conceptual questions at temperature 0.05, it occasionally reverted to Chinese answers.
+   - *Fix:* Aligned the inference system prompt with our training prompt: `"You are a clear and accurate coding interview assistant. Always answer strictly in English using professional technical terminology."`
 
-### 4. Why NormalFloat4 (NF4) and Double Quantization in QLoRA?
-> *Answer:* Standard FP4 distributes quantization bins uniformly. Pretrained neural network weights follow a normal distribution around zero. NF4 creates information-theoretically optimal quantiles containing equal numbers of expected parameters per bin. Double Quantization quantizes the first-level FP32 quantization constants into 8-bit integers, saving an additional 0.37 bits per parameter.
-
-### 5. Why did Full Fine-Tuning consume more memory than LoRA?
-> *Answer:* Full FT requires storing gradients and Adam optimizer states (first and second moments) for **all 494 million weights**. At 16-bit / 32-bit mixed precision, Adam states alone consume 8 to 12 bytes per parameter (several gigabytes), whereas LoRA only maintains optimizer states for the 2.1 million adapter parameters.
-
-### 6. Short 30-Second Interview Pitch:
-> *"I built CodeMentor AI to compare full fine-tuning, LoRA, and QLoRA on one base model under identical conditions. I curated and reviewed a coding-interview dataset with group-aware splits, measured quality, code-test pass rate in a Docker sandbox, catastrophic forgetting, memory, time, latency (merged vs unmerged), and served the variants through FastAPI and Streamlit."*
+4. **Transformers `apply_chat_template` Return Type Change:**
+   - *Bug:* Newer versions of Hugging Face Transformers return a `BatchEncoding` dictionary instead of raw tensors when `return_tensors="pt"` is passed, causing `.shape` lookups to fail.
+   - *Fix:* Added type-checking to extract `inputs["input_ids"]` and `inputs["attention_mask"]` safely.
 
 ---
 
-## 10. Repository Structure
+## 📂 Repository Structure
 
 ```
-finetuning project/
-├── notebooks/
-│   ├── 01_dataset_preparation.ipynb    # Clean, dedupe, group-aware split
-│   ├── 02_baseline_evaluation.ipynb    # Untouched base model benchmark
-│   ├── 03_full_finetuning.ipynb        # 100% parameter update (fp32 on T4)
-│   ├── 04_lora_finetuning.ipynb        # LoRA adaptation across 3 seeds
-│   ├── 05_qlora_finetuning.ipynb       # 4-bit NF4 QLoRA across 3 seeds
-│   └── 06_model_comparison.ipynb       # Comparative trade-off aggregation
-├── dataset/
-│   ├── raw/all.jsonl                   # Raw curated interview items
-│   ├── processed/                      # train.jsonl, val.jsonl, test.jsonl
-│   └── dataset_manifest.csv            # Sources, licences, counts
-├── configs/
-│   ├── lora.yaml                       # LoRA hyperparameter specification
-│   ├── qlora.yaml                      # QLoRA NF4 configuration
-│   └── full_ft.yaml                    # Full FT configuration
-├── evaluation/
-│   ├── evaluate.py                     # Automated metrics & ROUGE
-│   ├── code_executor.py                # Isolated Docker code runner
-│   ├── rubric.md                       # 5-point blind scoring protocol
-│   ├── test_dataset.jsonl              # Sealed test set
-│   └── general_prompts.jsonl           # 50 prompts for catastrophic forgetting
+codementor-ai/
 ├── backend/
-│   ├── main.py                         # FastAPI endpoints & concurrency locks
-│   ├── model_loader.py                 # Multi-adapter switching (set_adapter)
-│   ├── inference.py                    # Generation logic & chat templates
-│   └── schemas.py                      # Pydantic request/response schemas
+│   ├── main.py                 # FastAPI endpoints & concurrency locks
+│   ├── model_loader.py         # Multi-adapter switching (peft.set_adapter)
+│   ├── inference.py            # Chat templates & generation logic
+│   └── schemas.py              # Pydantic request / response schemas
 ├── frontend/
-│   └── app.py                          # Streamlit interactive application
+│   └── app.py                  # Streamlit Chatbot, Mock Interview, & LiveKit UI
+├── livekit/
+│   └── voice_agent.py          # Real-time WebRTC LiveKit Voice Agent worker
+├── models/
+│   ├── lora_s42/               # Trained LoRA adapter (18.4 MB)
+│   └── qlora_s42/              # Trained QLoRA adapter (18.4 MB)
+├── dataset/
+│   ├── raw/all.jsonl           # 830 curated raw interview Q&A pairs
+│   ├── processed/              # train.jsonl (432), val.jsonl (58), test.jsonl (66)
+│   ├── build_dataset.py        # Dataset curation script
+│   └── prepare_data.py         # Deduplication & group-aware splitting
+├── evaluation/
+│   ├── evaluate.py             # Metrics calculation & evaluation runner
+│   ├── code_executor.py        # Isolated Docker code execution sandbox
+│   ├── rubric.md               # 5-point evaluation rubric protocol
+│   ├── test_dataset.jsonl      # Sealed test dataset
+│   └── general_prompts.jsonl   # 50 prompts for catastrophic forgetting test
+├── notebooks/
+│   ├── 01_dataset_preparation.ipynb
+│   ├── 02_baseline_evaluation.ipynb
+│   ├── 03_full_finetuning.ipynb
+│   ├── 04_lora_finetuning.ipynb
+│   ├── 05_qlora_finetuning.ipynb
+│   └── 06_model_comparison.ipynb
 ├── results/
-│   ├── metrics.csv                     # Empirical measurement table
-│   ├── report.md                       # Comprehensive evaluation writeup
-│   └── charts/                         # Comparative visual plots
+│   ├── metrics.csv             # Raw empirical benchmark metrics
+│   ├── report.md               # Detailed scientific evaluation report
+│   └── charts/                 # Trade-off visualization plots
 ├── tests/
-│   └── test_api.py                     # Pytest suite
-├── requirements.txt                    # Python environment specifications
-├── .env.example                        # API keys and environment templates
-├── LICENSE                             # MIT License
-└── README.md                           # Documentation & study overview
+│   └── test_api.py             # Pytest unit tests (10 passing)
+├── requirements.txt            # Python dependencies
+├── .env.example                # Configuration & API key template
+├── LICENSE                     # MIT License
+└── README.md                   # You are here!
 ```
 
+---
+
+## 📜 License
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+
+---
+
+## 👤 Author & Acknowledgments
+
+- **Author:** Keshav Agarwal
+- **Base Architecture:** [Qwen Team (Alibaba Cloud)](https://huggingface.co/Qwen)
+- **Frameworks:** [Hugging Face TRL / PEFT](https://github.com/huggingface/peft), [LiveKit](https://livekit.io), [FastAPI](https://fastapi.tiangolo.com), [Streamlit](https://streamlit.io).
