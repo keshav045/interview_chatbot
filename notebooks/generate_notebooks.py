@@ -280,11 +280,38 @@ def to_pc(ex):
         "completion": [{"role": "assistant", "content": ex["output"]}]
     }
 
-train_file = "dataset/processed/train.jsonl"
-val_file = "dataset/processed/val.jsonl"
-if not os.path.exists(train_file) and os.path.exists("/content/drive/MyDrive/CodeMentor_AI/dataset/processed/train.jsonl"):
-    train_file = "/content/drive/MyDrive/CodeMentor_AI/dataset/processed/train.jsonl"
-    val_file = "/content/drive/MyDrive/CodeMentor_AI/dataset/processed/val.jsonl"
+candidates_train = [
+    "dataset/processed/train.jsonl",
+    "/content/dataset/processed/train.jsonl",
+    "/content/train.jsonl",
+    "train.jsonl",
+    "/content/drive/MyDrive/CodeMentor_AI/dataset/processed/train.jsonl"
+]
+candidates_val = [
+    "dataset/processed/val.jsonl",
+    "/content/dataset/processed/val.jsonl",
+    "/content/val.jsonl",
+    "val.jsonl",
+    "/content/drive/MyDrive/CodeMentor_AI/dataset/processed/val.jsonl"
+]
+train_file = next((p for p in candidates_train if os.path.exists(p)), None)
+val_file = next((p for p in candidates_val if os.path.exists(p)), None)
+
+if not train_file or not val_file:
+    print("Dataset files not found in Colab environment. Please upload train.jsonl and val.jsonl:")
+    from google.colab import files
+    uploaded = files.upload()
+    os.makedirs("dataset/processed", exist_ok=True)
+    for fname in uploaded:
+        if "train" in fname:
+            os.replace(fname, "dataset/processed/train.jsonl")
+            train_file = "dataset/processed/train.jsonl"
+        elif "val" in fname:
+            os.replace(fname, "dataset/processed/val.jsonl")
+            val_file = "dataset/processed/val.jsonl"
+
+print(f"Using train dataset: {train_file}")
+print(f"Using val dataset: {val_file}")
 
 raw = load_dataset("json", data_files={"train": train_file, "validation": val_file})
 ds = raw.map(to_pc, remove_columns=raw["train"].column_names)
@@ -377,11 +404,38 @@ def to_pc(ex):
         "completion": [{"role": "assistant", "content": ex["output"]}]
     }
 
-train_file = "dataset/processed/train.jsonl"
-val_file = "dataset/processed/val.jsonl"
-if not os.path.exists(train_file) and os.path.exists("/content/drive/MyDrive/CodeMentor_AI/dataset/processed/train.jsonl"):
-    train_file = "/content/drive/MyDrive/CodeMentor_AI/dataset/processed/train.jsonl"
-    val_file = "/content/drive/MyDrive/CodeMentor_AI/dataset/processed/val.jsonl"
+candidates_train = [
+    "dataset/processed/train.jsonl",
+    "/content/dataset/processed/train.jsonl",
+    "/content/train.jsonl",
+    "train.jsonl",
+    "/content/drive/MyDrive/CodeMentor_AI/dataset/processed/train.jsonl"
+]
+candidates_val = [
+    "dataset/processed/val.jsonl",
+    "/content/dataset/processed/val.jsonl",
+    "/content/val.jsonl",
+    "val.jsonl",
+    "/content/drive/MyDrive/CodeMentor_AI/dataset/processed/val.jsonl"
+]
+train_file = next((p for p in candidates_train if os.path.exists(p)), None)
+val_file = next((p for p in candidates_val if os.path.exists(p)), None)
+
+if not train_file or not val_file:
+    print("Dataset files not found in Colab environment. Please upload train.jsonl and val.jsonl:")
+    from google.colab import files
+    uploaded = files.upload()
+    os.makedirs("dataset/processed", exist_ok=True)
+    for fname in uploaded:
+        if "train" in fname:
+            os.replace(fname, "dataset/processed/train.jsonl")
+            train_file = "dataset/processed/train.jsonl"
+        elif "val" in fname:
+            os.replace(fname, "dataset/processed/val.jsonl")
+            val_file = "dataset/processed/val.jsonl"
+
+print(f"Using train dataset: {train_file}")
+print(f"Using val dataset: {val_file}")
 
 raw = load_dataset("json", data_files={"train": train_file, "validation": val_file})
 ds = raw.map(to_pc, remove_columns=raw["train"].column_names)
@@ -495,11 +549,38 @@ def to_pc(ex):
         "completion": [{"role": "assistant", "content": ex["output"]}]
     }
 
-train_file = "dataset/processed/train.jsonl"
-val_file = "dataset/processed/val.jsonl"
-if not os.path.exists(train_file) and os.path.exists("/content/drive/MyDrive/CodeMentor_AI/dataset/processed/train.jsonl"):
-    train_file = "/content/drive/MyDrive/CodeMentor_AI/dataset/processed/train.jsonl"
-    val_file = "/content/drive/MyDrive/CodeMentor_AI/dataset/processed/val.jsonl"
+candidates_train = [
+    "dataset/processed/train.jsonl",
+    "/content/dataset/processed/train.jsonl",
+    "/content/train.jsonl",
+    "train.jsonl",
+    "/content/drive/MyDrive/CodeMentor_AI/dataset/processed/train.jsonl"
+]
+candidates_val = [
+    "dataset/processed/val.jsonl",
+    "/content/dataset/processed/val.jsonl",
+    "/content/val.jsonl",
+    "val.jsonl",
+    "/content/drive/MyDrive/CodeMentor_AI/dataset/processed/val.jsonl"
+]
+train_file = next((p for p in candidates_train if os.path.exists(p)), None)
+val_file = next((p for p in candidates_val if os.path.exists(p)), None)
+
+if not train_file or not val_file:
+    print("Dataset files not found in Colab environment. Please upload train.jsonl and val.jsonl:")
+    from google.colab import files
+    uploaded = files.upload()
+    os.makedirs("dataset/processed", exist_ok=True)
+    for fname in uploaded:
+        if "train" in fname:
+            os.replace(fname, "dataset/processed/train.jsonl")
+            train_file = "dataset/processed/train.jsonl"
+        elif "val" in fname:
+            os.replace(fname, "dataset/processed/val.jsonl")
+            val_file = "dataset/processed/val.jsonl"
+
+print(f"Using train dataset: {train_file}")
+print(f"Using val dataset: {val_file}")
 
 raw = load_dataset("json", data_files={"train": train_file, "validation": val_file})
 ds = raw.map(to_pc, remove_columns=raw["train"].column_names)
