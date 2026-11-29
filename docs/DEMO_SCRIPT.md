@@ -45,5 +45,6 @@ Open `http://localhost:5173`. Explain that zero paid API keys or external cloud 
 1. Visit **History** to inspect session persistence and the chronological score trend chart.
 2. Visit **Settings & Privacy** to show retention window disclosure (`RETENTION_DAYS=30`), cloud PII redaction rules, immediate raw audio deletion, and click **Delete My Account and Data** (deleting DB rows + disk artifacts cleanly).
 3. Close by showing how switching to a real provider takes only three environment variables:
-   - **Local Ollama:** `LLM_PROVIDER=ollama`, `LLM_MODEL_INTERVIEWER=qwen2.5:1.5b-instruct`, `LLM_MODEL_JUDGE=qwen2.5:1.5b-instruct` (and `docker compose --profile ollama up`)
-   - **Hosted Free Tier (OpenAI-compatible):** `LLM_PROVIDER=openai_compat`, `PRIVACY_MODE=cloud`, `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_API_KEY=...`, `LLM_MODEL_INTERVIEWER=llama-3.1-8b-instant`
+   - **Local Ollama:** `LLM_PROVIDER=ollama`, `LLM_MODEL_INTERVIEWER=qwen2.5:1.5b`, `LLM_MODEL_JUDGE=llama3.2:3b`, `ALLOW_MOCK_FALLBACK=false` (inside Docker Compose, set `LLM_BASE_URL=http://host.docker.internal:11434` and include `host.docker.internal` in `LOCAL_LLM_HOSTS`, or run `docker compose --profile ollama up`)
+   - **Hosted Free Tier (OpenAI-compatible):** `LLM_PROVIDER=openai_compat`, `PRIVACY_MODE=cloud`, `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_API_KEY=...`, `LLM_MODEL_INTERVIEWER=llama-3.1-8b-instant`, `ALLOW_MOCK_FALLBACK=false`
+   - Note: In `MockProvider` smoke runs, both the Report page and exported PDF render `"Generated with the mock provider - not a real evaluation"`.
