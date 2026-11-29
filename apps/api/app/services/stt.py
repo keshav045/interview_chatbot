@@ -1,10 +1,13 @@
 """Audio validation, ffmpeg 16kHz WAV conversion, Silero VAD, and faster-whisper STT."""
 
+import inspect
+import re
 import shutil
 import subprocess
 import time
 import uuid
 import wave
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -21,6 +24,15 @@ logger = get_logger("app.services.stt")
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 MAX_AUDIO_DURATION_S = 180.0
+_MAX_PROMPT_TOKENS = 180
+
+_EMAIL_RE = re.compile(r"\S+@\S+\.\S+")
+_URL_RE = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
+_PHONE_RE = re.compile(r"(?:\+?\d[\d\s\-().]{6,}\d)")
+_PII_NOISE_RE = re.compile(
+    r"\b(?:email|phone|mobile|address|street|pincode|zip\s*code|candidate)\b",
+    re.IGNORECASE,
+)
 
 _AUDIO_EXT_BY_SIG: list[tuple[bytes, str]] = [
     (b"RIFF", "wav"),
@@ -31,7 +43,56 @@ _AUDIO_EXT_BY_SIG: list[tuple[bytes, str]] = [
     (b"fLaC", "flac"),
 ]
 
-_WHISPER_CACHE: dict[tuple[str, str], Any] = {}
+_WHISPER_CACHE: dict[tuple[str, str, str], Any] = {}
+
+
+def _clean_vocab_term(raw: str) -> str:
+    term = " ".join(str(raw).strip().split())
+    if not term or len(term) < 2 or len(term) > 48:
+        return ""
+    if _EMAIL_RE.search(term) or _URL_RE.search(term) or _PHONE_RE.search(term):
+        return ""
+    if _PII_NOISE_RE.search(term):
+        return ""
+    return term
+
+
+def build_stt_domain_prompt(
+    resume_skills: Sequence[str] = (),
+    role_topics: Sequence[str] = (),
+    custom_prompt: str = "",
+) -> tuple[str, str]:
+    """Build sanitized non-PII domain vocabulary initial_prompt and hotwords (<200 tokens)."""
+    seen: set[str] = set()
+    terms: list[str] = []
+    for raw in [*resume_skills, *role_topics]:
+        cleaned = _clean_vocab_term(raw)
+        key = cleaned.lower()
+        if cleaned and key not in seen:
+            seen.add(key)
+            terms.append(cleaned)
+
+    base = _EMAIL_RE.sub("", _PHONE_RE.sub("", _URL_RE.sub("", custom_prompt or ""))).strip()
+    base_words = [w for w in base.split() if w][:60]
+    prefix_words = ["Technical", "interview", "terms:"] if terms else []
+    budget = _MAX_PROMPT_TOKENS - len(base_words) - len(prefix_words)
+
+    chosen_terms: list[str] = []
+    used_words = 0
+    for term in terms:
+        wc = len(term.split())
+        if used_words + wc > max(0, budget):
+            break
+        chosen_terms.append(term)
+        used_words += wc
+
+    hotwords = ", ".join(chosen_terms)
+    parts: list[str] = []
+    if base_words:
+        parts.append(" ".join(base_words))
+    if chosen_terms:
+        parts.append(f"Technical interview terms: {hotwords}.")
+    return " ".join(parts).strip(), hotwords
 
 
 @dataclass
@@ -146,12 +207,12 @@ def convert_to_16khz_mono_wav(input_path: Path, output_wav: Path) -> float:
     return round(duration_s, 3)
 
 
-def _get_whisper_model(model_name: str, compute_type: str) -> Any:
-    key = (model_name, compute_type)
+def _get_whisper_model(model_name: str, device: str, compute_type: str) -> Any:
+    key = (model_name, device, compute_type)
     if key not in _WHISPER_CACHE:
         from faster_whisper import WhisperModel
 
-        _WHISPER_CACHE[key] = WhisperModel(model_name, device="cpu", compute_type=compute_type)
+        _WHISPER_CACHE[key] = WhisperModel(model_name, device=device, compute_type=compute_type)
     return _WHISPER_CACHE[key]
 
 
@@ -179,20 +240,45 @@ def transcribe_with_faster_whisper(
     duration_s: float,
     *,
     settings: Settings | None = None,
+    resume_skills: Sequence[str] = (),
+    role_topics: Sequence[str] = (),
 ) -> TranscriptionOutput:
-    """Transcribe 16 kHz mono WAV via faster-whisper with Silero VAD and word timestamps."""
+    """Transcribe 16 kHz mono WAV via faster-whisper with domain vocabulary & Silero VAD."""
     cfg = settings or get_settings()
     t0 = time.perf_counter()
-    model = _get_whisper_model(cfg.stt_model, cfg.stt_compute)
+    model = _get_whisper_model(cfg.stt_model, cfg.stt_device, cfg.stt_compute)
     audio = _load_16khz_mono_float32(wav_path)
 
-    segments_gen, info = model.transcribe(
-        audio,
-        language=None,
-        word_timestamps=True,
-        vad_filter=True,
-        vad_parameters={"min_silence_duration_ms": 400},
+    initial_prompt, hotwords = build_stt_domain_prompt(
+        resume_skills=resume_skills,
+        role_topics=role_topics,
+        custom_prompt=cfg.stt_initial_prompt,
     )
+    lang_arg = (cfg.stt_language or "").strip() or None
+    transcribe_kwargs: dict[str, Any] = {
+        "language": lang_arg,
+        "beam_size": cfg.stt_beam_size,
+        "condition_on_previous_text": False,
+        "word_timestamps": True,
+        "vad_filter": True,
+        "vad_parameters": {"min_silence_duration_ms": 400},
+    }
+    if initial_prompt:
+        transcribe_kwargs["initial_prompt"] = initial_prompt
+    if hotwords:
+        transcribe_kwargs["hotwords"] = hotwords
+
+    try:
+        accepted = set(inspect.signature(model.transcribe).parameters)
+        if not any(
+            p.kind == inspect.Parameter.VAR_KEYWORD
+            for p in inspect.signature(model.transcribe).parameters.values()
+        ):
+            transcribe_kwargs = {k: v for k, v in transcribe_kwargs.items() if k in accepted}
+    except (TypeError, ValueError):
+        pass
+
+    segments_gen, info = model.transcribe(audio, **transcribe_kwargs)
 
     text_parts: list[str] = []
     words: list[WordTiming] = []
