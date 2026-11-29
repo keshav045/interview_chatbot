@@ -84,15 +84,27 @@ Optional profiles:
 
 ---
 
-## Switching to a Real LLM Provider (3 Environment Variables)
+## Switching to a Real LLM Provider
 
-InterviewX runs cleanly in zero-cost `MockProvider` mode by default (`LLM_PROVIDER=mock`). Switch providers using environment variables:
+InterviewX configures `LLM_PROVIDER=mock` in `.env.example` ONLY for offline pipeline smoke testing (and stamps `"Generated with the mock provider - not a real evaluation"` on both PDF and web UI reports whenever mock output is used; `ALLOW_MOCK_FALLBACK=false` by default).
 
-1. **Local Ollama (privacy-first, stays on `localhost`):**
+1. **Local Ollama (Recommended Free Privacy-First Stack):**
    ```env
    LLM_PROVIDER=ollama
-   LLM_MODEL_INTERVIEWER=qwen2.5:1.5b-instruct
-   LLM_MODEL_JUDGE=qwen2.5:1.5b-instruct
+   LLM_BASE_URL=http://localhost:11434
+   LLM_MODEL_INTERVIEWER=qwen2.5:1.5b
+   LLM_TIMEOUT_INTERVIEWER_S=30
+   LLM_PROVIDER_JUDGE=ollama
+   LLM_MODEL_JUDGE=llama3.2:3b
+   LLM_TIMEOUT_JUDGE_S=90
+   ALLOW_MOCK_FALLBACK=false
+   PRIVACY_MODE=local
+   LOCAL_LLM_HOSTS=localhost,127.0.0.1,::1
+   ```
+   When running the API inside Docker while Ollama runs on your Windows/macOS/Linux host:
+   ```env
+   LLM_BASE_URL=http://host.docker.internal:11434
+   LOCAL_LLM_HOSTS=localhost,127.0.0.1,::1,host.docker.internal,ollama
    ```
 2. **OpenAI-compatible Free Tier (e.g., Groq, OpenRouter, Together):**
    ```env
@@ -102,40 +114,46 @@ InterviewX runs cleanly in zero-cost `MockProvider` mode by default (`LLM_PROVID
    LLM_API_KEY=your-api-key
    LLM_MODEL_INTERVIEWER=llama-3.1-8b-instant
    LLM_MODEL_JUDGE=llama-3.1-8b-instant
+   ALLOW_MOCK_FALLBACK=false
    ```
-   When `PRIVACY_MODE=local`, the router refuses all non-localhost URLs. When `PRIVACY_MODE=cloud`, contact details (email, phone, candidate name) are stripped from resume text before outbound extraction calls.
+   When `PRIVACY_MODE=local`, `LOCAL_LLM_HOSTS` permits only loopback, private IPs, and internal Docker service hostnames (public FQDNs and online `edge-tts` are rejected). When `PRIVACY_MODE=cloud`, contact details (email, phone, candidate name) are redacted from resume text before outbound extraction calls.
 
 ---
 
-## Evaluation Benchmarks
+## Evaluation Benchmarks & Real-Model Measurements
 
-### 1. Judge Calibration & Anti-Gaming (`evals/judge_eval/run_eval.py`)
+### 1. Live End-to-End Text Interview on Local Ollama (Phase 11)
 
-Evaluated across **45 labeled Q&A pairs** spanning `genai_engineer`, `backend_engineer`, and `ml_engineer` (`evals/judge_eval/report.md`, `MockProvider`, `judge_runs=2`, `temperature=0.0`):
+Measured on Windows 11 (`Ryzen 5 5600H`, `RTX 3050 Laptop 4 GiB VRAM`, `CUDA`, `ALLOW_MOCK_FALLBACK=false`):
+- **Configuration:** `ollama` (`qwen2.5:1.5b` interviewer, `30s` timeout; `llama3.2:3b` judge, `90s` timeout, `num_ctx=4096`, `keep_alive=30m`), `5` planned text questions -> `8` submitted answers (with `3` adaptive follow-ups) on `evals/resume_eval/samples/01_genai_standard.pdf`, `0` mock calls (`used_mock=false`).
+- **Results:** Resume upload/extraction `11,490.4 ms` (`7` skills), question planning `6,186.8 ms`, Report `role_fit_score=60` / `interview_score=61`, PDF `86,476` bytes (`mock_warning=null`), total `453.86s`.
+- **`GET /api/v1/dev/metrics` stage timings (`ms`):** `upload` (`n=1`, P50/P95 `389.35`), `judge` (`n=8`, P50 `26,465.67`, P95 `62,542.7`), `report` (`n=1`, P50/P95 `31,969.13`). `convert` & `stt` (`n=0`, text-only run).
 
-| Dimension | Human-Human Spearman | Judge vs Human Spearman (Target >= 0.6) | MAE |
-| :--- | :---: | :---: | :---: |
-| Clarity | 0.9732 | 0.9241 | 0.311 |
-| Depth | 0.926 | 0.9406 | 0.356 |
-| Relevance | 0.9461 | 0.8983 | 0.444 |
+### 2. Judge Real-Model Telemetry & Human Ground Truth Status (`evals/judge_eval/`)
 
-- **Within 1.0 point of human mean:** `94.07%` (target `>= 85%`)
-- **Repeat-run standard deviation (3 runs):** `0.0` (target `<= 0.5`)
-- **Length vs Depth correlation:** Human `0.8553`, Judge `0.8244`
-- **Adversarial failures (prompt injection, buzzword stuffing, long empty answers):** `0`
+- **Human ground-truth evaluation (`human_dataset.jsonl`, `label_source="human"`):** **`not run`** (blocked on developer human task: fill `evals/judge_eval/label_sheet.csv` independently with two human raters and run `import_labels.py`). All 45 prior rows in `dataset.jsonl` are marked `"label_source": "synthetic"` and excluded from headline metrics.
+- **Exploratory real-Ollama baseline (`bench_models.py --allow-synthetic-smoke-test --limit 9 --repeats 3`, `9` stratified synthetic rows x `3` repeats, `RTX 3050 CUDA`, saved in `evals/judge_eval/smoke_report.md`):**
 
-### 2. Resume Extraction Eval (`evals/resume_eval/run_eval.py`)
+| Model (`ollama`) | Rows x Repeats | Spearman (C / D / R, vs synthetic) | Within-1 | Repeat SD | Schema Valid | Injection Fail | P50 / P95 (s) | Peak VRAM |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `qwen2.5:1.5b` | 9 x 3 | 0.4743 / 0.5710 / 0.5662 | 74.07% | 0.0175 | 100.0% | 1 | 10.421 / 13.438 | 1205 MB |
+| `llama3.2:3b` | 9 x 3 | 0.6736 / 0.5692 / 0.7046 | 77.78% | 0.0349 | 100.0% | 1 | 13.901 / 19.991 | 2325 MB |
+| `qwen3:1.7b` | 9 x 3 | 0.8148 / 0.6937 / 0.7707 | 77.78% | 0.2875 | 85.19% | 0 | 12.853 / 45.977 | 2325 MB |
 
-Evaluated on **10 adversarial & multi-format resumes** (standard PDF, two-column PDF, Hinglish PDF, prompt-injection PDF, DOCX tables, hyphenated PDF, alias-heavy DOCX, minimal low-confidence PDF, PII-heavy PDF, image-only scanned PDF):
+- *Status:* Pipeline smoke telemetry only. No human-validation target is claimed met until real dual-human labels (`human_dataset.jsonl`) and Package G ablations (`--anchors 10`, `--per-dimension`, optional `nomic-embed-text` topic coverage or `openai_compat` cloud comparison) are executed.
 
-- **Normalized Skills Recall:** `1.0` (`57 / 57` expected skills across 9 text-extractable resumes)
-- **Scanned image-only PDF (`10_scanned_image_only.pdf`):** Rejected cleanly with actionable `UNREADABLE_RESUME` error
+### 3. Resume Extraction Eval (`evals/resume_eval/run_eval.py`)
 
-### 3. Voice STT CPU Benchmark (`evals/voice_eval/run_voice_eval.py`)
+Evaluated deterministically across **10 adversarial & multi-format resumes**:
+- **Normalized Skills Recall:** `1.0` (`57 / 57` expected skills across 9 text-extractable resumes); `10_scanned_image_only.pdf` rejected cleanly with `UNREADABLE_RESUME`.
 
-Measured on Windows 11 CPU with `faster-whisper` (`base`, `int8`, Silero VAD, `word_timestamps=True`) across 5 spoken recordings:
+### 4. Voice STT & TTS (`evals/voice_eval/bench_stt.py`, `report.md`)
 
-- **Average Real-Time Factor (RTF):** `0.6613` (`0.9288` cold start; `0.4661`–`0.7931` warm), faster than real-time on CPU.
+- **Real 8-clip developer microphone benchmark (`evals/voice_eval/clips/`):** **`not run`** (blocked on developer human task: 8 mic WAV/WebM recordings + exact `.txt` transcripts).
+- **Pipeline smoke benchmark on `5` synthesized Windows SpeechSynthesizer WAVs (`faster-whisper 1.2.1`, warm CPU `int8`, non-PII domain vocab + `condition_on_previous_text=False`):**
+  - `tiny`: WER `0.1098`, domain-term accuracy `0.95`, RTF `0.2030`, est 2-min `24.36s`, P50/P95 `1.7959s / 3.1370s`
+  - `base` (selected default): WER `0.0993`, domain-term accuracy `1.00`, RTF `0.4175`, est 2-min `50.10s` (`< 60s`), P50/P95 `3.7823s / 6.0843s`
+  - `small`: WER `0.0639`, domain-term accuracy `1.00`, RTF `0.9140`, est 2-min `109.68s` (exceeds 60s budget), P50/P95 `8.1822s / 11.8210s`
 
 ---
 
@@ -158,7 +176,7 @@ See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for a step-by-step **5-Minute Dem
   1. **Delivery confidence is a proxy:** Voice confidence (`1..5`) is derived deterministically from speaking pace, long pauses, filler words, hedge phrases, and latency — it is not a psychological measure. In text-only mode, Confidence is `N/A` and its rubric weight is redistributed across Depth, Clarity, and Relevance.
   2. **Small local models vs larger models:** Lightweight local models (`1.5B–3B`) judge technical nuance less reliably than larger models; always re-run `evals/judge_eval/run_eval.py` before switching production providers.
   3. **Practice feedback only:** Scores and reports carry the disclaimer `"Practice feedback only. Not a hiring decision."`
-  4. **Local host verification note:** Docker CLI is not installed on the local Windows development host used for authoring, so multi-stage image builds are verified in GitHub Actions (`.github/workflows/ci.yml`) and validated structurally via `docker/api.Dockerfile`, `docker/web.Dockerfile`, and `docker-compose.yml`.
+  4. **Local host verification & pending human tasks:** Docker Desktop is not installed on the authoring Windows machine (`docker --version` unavailable), so `docker compose up --build` and remote GitHub Actions (`.github/workflows/ci.yml`) are **`not run`** on this machine. Optional Package J (Nexus LiveKit worker client) is **`not started`** per Addendum A because it gates on passing Package G against dual-human labels.
 
 ---
 
