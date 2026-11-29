@@ -374,3 +374,35 @@ Code Effect  :
   - All future services (resume extraction, question planning, judge, coach)
     consume LLMRouter and generate_model() rather than calling HTTP APIs directly.
   - PRIVACY_MODE=local guarantees non-localhost LLM endpoints are refused.
+
+[2026-11-29 15:46 +0530] Phase 3 - Resume pipeline (Branch: phase-3-resume-pipeline)
+What Changed :
+  - Added PyMuPDF==1.28.2, pdfplumber==0.11.11, python-docx==1.2.0, and
+    reportlab==5.1.2 to requirements/base.txt.
+  - Created apps/api/app/schemas/resume.py (Project, Experience, ResumeProfile,
+    ResumeDetailResponse matching Appendix A).
+  - Implemented apps/api/app/services/resume_parser.py and
+    _resume_extract_worker.py:
+    * Magic-byte signature check (%PDF- / PK\x03\x04 with word/document.xml),
+      macro (.docm / vbaProject.bin) and nested archive rejection, MAX_UPLOAD_MB
+      and MAX_PDF_PAGES enforcement, UUID storage outside web root.
+    * Subprocess text extraction bounded by 10s timeout: PyMuPDF (with two-column
+      block ordering) -> pdfplumber fallback -> optional Tesseract OCR; DOCX
+      paragraphs + tables.
+    * Cleanup: repeated header/footer removal, hyphenated line-break joining,
+      whitespace normalization.
+  - Implemented apps/api/app/services/resume_extractor.py:
+    * Cloud PII redaction (name -> CANDIDATE, email, phone, address, URLs).
+    * <resume_text> prompt delimiter wrapping + temperature 0 structured
+      extraction via generate_model(ResumeProfile, ...) with rule-based fallback.
+    * Skill alias normalization & deduplication + parse_confidence scoring.
+  - Added evals/resume_eval/{build_samples.py,run_eval.py} with 10 diverse
+    resumes (two-column, scanned, Hinglish, prompt-injection, DOCX tables,
+    aliases, heavy PII, minimal) and tests/unit/test_resume_pipeline.py.
+Why Changed  :
+  Provide secure, injection-resistant, schema-validated resume parsing and
+  cloud PII redaction before interview planning (Phase 3).
+Code Effect  :
+  - Untrusted resume uploads are validated by signature and parsed in an
+    isolated 10s-timeout subprocess.
+  - PRIVACY_MODE=cloud redacts personal identifiers before remote LLM calls.
