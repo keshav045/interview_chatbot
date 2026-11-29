@@ -617,6 +617,62 @@
         }
       }
     },
+    "/api/v1/interviews/{interview_id}/questions/{question_id}/audio": {
+      "get": {
+        "tags": [
+          "interviews"
+        ],
+        "summary": "Get Question Audio",
+        "description": "Synthesize and disk-cache question WAV audio via local Piper or report 503 fallback.",
+        "operationId": "get_question_audio_api_v1_interviews__interview_id__questions__question_id__audio_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "interview_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Interview Id"
+            }
+          },
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Question Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "audio/wav": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/interviews/{interview_id}/finish": {
       "post": {
         "tags": [
@@ -1804,6 +1860,14 @@
             "type": "string",
             "title": "Tts Engine"
           },
+          "piper_available": {
+            "type": "boolean",
+            "title": "Piper Available"
+          },
+          "tts_notice": {
+            "type": "string",
+            "title": "Tts Notice"
+          },
           "max_upload_mb": {
             "type": "integer",
             "title": "Max Upload Mb"
@@ -1828,6 +1892,8 @@
           "retention_days",
           "show_live_feedback",
           "tts_engine",
+          "piper_available",
+          "tts_notice",
           "max_upload_mb",
           "max_pdf_pages",
           "stored_data_summary",

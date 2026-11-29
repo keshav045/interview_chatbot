@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from app.config import Settings
 from app.deps import get_app_settings
 from app.services.role_loader import list_role_profiles
+from app.services.tts import get_tts_mode
 
 router = APIRouter(prefix="/meta", tags=["meta"])
 
@@ -36,6 +37,8 @@ class PrivacyInfoResponse(BaseModel):
     retention_days: int
     show_live_feedback: bool
     tts_engine: str
+    piper_available: bool
+    tts_notice: str
     max_upload_mb: int
     max_pdf_pages: int
     stored_data_summary: str
@@ -69,12 +72,15 @@ def get_privacy_info(settings: Settings = Depends(get_app_settings)) -> PrivacyI
         if is_local
         else "Cloud provider mode active: direct contact details (email, phone, candidate name) are redacted from resume text before outbound LLM calls."
     )
+    tts_status = get_tts_mode(settings)
     return PrivacyInfoResponse(
         privacy_mode=settings.privacy_mode,
         llm_provider=settings.llm_provider,
         retention_days=settings.retention_days,
         show_live_feedback=settings.show_live_feedback,
         tts_engine=settings.tts_engine,
+        piper_available=tts_status["available"] == "true" and tts_status["engine"] == "piper",
+        tts_notice=tts_status["message"],
         max_upload_mb=settings.max_upload_mb,
         max_pdf_pages=settings.max_pdf_pages,
         stored_data_summary=(

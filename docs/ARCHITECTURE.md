@@ -76,11 +76,12 @@ interview_chatbot/
 
 1. **Voice Upload & Transcoding (`services/stt.py`, `POST /api/v1/interviews/{id}/audio`)**:
    - Enforces 10 MB size cap, validates audio magic bytes, converts uploads to 16 kHz mono PCM WAV via `ffmpeg` (`imageio-ffmpeg` fallback), and enforces the 3-minute (`180s`) cap.
-   - Decodes 16 kHz PCM frames directly into `numpy.float32` and runs `faster-whisper` (`base`, `int8`, Silero VAD, `word_timestamps=True`, language auto-detect English/Hinglish).
+   - Configured via `STT_MODEL` (`base`, multilingual), `STT_LANGUAGE` (empty auto-detect), `STT_BEAM_SIZE` (`5`), `STT_DEVICE` (`cpu`), `STT_COMPUTE` (`int8`), and `STT_INITIAL_PROMPT`. `build_stt_domain_prompt` injects non-PII `ResumeProfile.skills` + role topics (`<200` tokens) as `initial_prompt`/`hotwords`, and `condition_on_previous_text=False` prevents trailing pause loop hallucinations.
    - Computes WPM (excluding pauses `> 0.7s`), `filler_rate`, `hedge_rate`, `pause_count_long` (`> 2.0s`), `response_latency_s`, and proxy `confidence_score` (`1..5`).
    - Deletes audio immediately by default (`keep_audio=false`), preserves pending delivery metrics across transcript review/edits so the corrected text is scored while metrics stay tied to the original audio, and falls back gracefully (`fallback_to_text=true`) when STT is unavailable.
-2. **Question Audio (`services/tts.py`)**:
-   - Uses browser `SpeechSynthesis` by default (`TTS_ENGINE=browser`), with optional `piper` CLI synthesis (`TTS_ENGINE=piper`).
+2. **Question Audio & Privacy Guard (`services/tts.py`, `GET /api/v1/interviews/{id}/questions/{question_id}/audio`, `InterviewRoomPage.tsx`)**:
+   - Supports `TTS_ENGINE=browser|piper|edge-tts` with `PIPER_BIN` and `PIPER_MODEL` (`.onnx`). Local privacy mode (`PRIVACY_MODE=local`) enforces the `Piper -> browser SpeechSynthesis` chain and blocks `edge-tts` at startup/runtime.
+   - Question WAV files are synthesized atomically and disk-cached under `STORAGE_DIR/tts_cache/{sha256(question_text)}.wav`. When Piper is not installed or unavailable (`503 TTS_UNAVAILABLE`), the web UI displays a non-blocking notice and falls back cleanly to browser `SpeechSynthesis`.
 3. **Evaluation Report Builder & PDF Export (`services/report_builder.py`, `services/pdf_report.py`, `api/v1/reports.py`)**:
    - Completion (`done=true` or `POST /finish`) transitions interview status to `"scoring"` and triggers idempotent background scoring refinement + report persistence into the `reports` table before flipping status to `"done"`.
    - Generates structured `CoachOutput` from scores, verbatim evidence, delivery metrics, and matched/missing skills; enforces strict link validation requiring every strength, gap, and action item to reference a question index or skill while rejecting generic advice (`"practice more"`).

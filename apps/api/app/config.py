@@ -127,8 +127,14 @@ class Settings(BaseSettings):
     retention_days: int = 30
 
     stt_model: str = "base"
+    stt_language: str = ""
+    stt_beam_size: int = 5
+    stt_device: str = "cpu"
     stt_compute: str = "int8"
-    tts_engine: Literal["browser", "piper"] = "browser"
+    stt_initial_prompt: str = ""
+    tts_engine: Literal["browser", "piper", "edge-tts"] = "browser"
+    piper_bin: str = "piper"
+    piper_model: str = ""
     enable_code_executor: bool = False
 
     sentry_dsn: str = ""
@@ -147,6 +153,12 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_privacy(cls, value: str) -> str:
         return str(value).strip().lower()
+
+    @field_validator("tts_engine", mode="before")
+    @classmethod
+    def _normalize_tts_engine(cls, value: object) -> str:
+        clean = str(value or "browser").strip().lower().replace("_", "-")
+        return clean or "browser"
 
     @field_validator("llm_provider_judge", "llm_fallback_provider", mode="before")
     @classmethod
@@ -230,6 +242,10 @@ class Settings(BaseSettings):
         parse_local_llm_hosts(self.local_llm_hosts)
         if self.privacy_mode != "local":
             return
+        if self.tts_engine == "edge-tts":
+            raise ValueError(
+                "PRIVACY_MODE=local forbids online edge-tts; use piper or browser SpeechSynthesis."
+            )
         for role in ("interviewer", "judge"):
             prov = self.resolve_role_provider(role)
             if prov != "mock":

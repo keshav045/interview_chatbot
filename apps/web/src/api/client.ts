@@ -198,6 +198,28 @@ export const api = {
     return data;
   },
 
+  async fetchQuestionAudio(
+    interviewId: string,
+    questionId: string
+  ): Promise<{ ok: true; blob: Blob } | { ok: false; status: number; message: string }> {
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/interviews/${encodeURIComponent(interviewId)}/questions/${encodeURIComponent(questionId)}/audio`,
+      { headers: authHeaders() }
+    );
+    if (res.ok) {
+      return { ok: true, blob: await res.blob() };
+    }
+    let msg = "Piper local TTS is unavailable; using browser SpeechSynthesis fallback.";
+    try {
+      const payload = (await res.json()) as { error?: { message?: string } };
+      if (payload.error?.message) msg = payload.error.message;
+    } catch {
+      // ignore invalid JSON body
+    }
+    if (res.status === 401) clearSession();
+    return { ok: false, status: res.status, message: msg };
+  },
+
   async uploadAudio(
     interviewId: string,
     questionId: string,
