@@ -110,6 +110,12 @@ class Settings(BaseSettings):
     local_llm_hosts: str = "localhost,127.0.0.1,::1"
     judge_runs: int = 2
     judge_temperature: float = 0.0
+    judge_use_anchors: bool = False
+    judge_per_dimension: bool = False
+    judge_use_json_schema: bool = True
+    enable_topic_coverage: bool = False
+    ollama_embed_model: str = "nomic-embed-text"
+    topic_coverage_threshold: float = 0.45
     show_live_feedback: bool = False
 
     cors_origins: str = ""

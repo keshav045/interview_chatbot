@@ -64,6 +64,9 @@ interview_chatbot/
 - **Stage Latency Instrumentation (`core/timing.py`, `api/v1/dev.py`)**:
   - `stage_timer` wraps `upload`, `convert`, `stt`, `judge`, and `report`, emitting metadata-only `stage_timing` logs (never resume/answer text) and accumulating bounded percentile samples.
   - `GET /api/v1/dev/metrics` returns `{stages: {count, p50_ms, p95_ms, max_ms}}` in `ENV=dev` and returns `404` when `ENV=prod`.
+- **Evaluation Ground-Truth & Real-Model Benchmarking (`evals/judge_eval/`, `services/topic_coverage.py`)**:
+  - Synthetic baseline rows (`dataset.jsonl`) carry `"label_source": "synthetic"` and are excluded from headline quality metrics by default. Blind dual-rater labeling uses `make_label_sheet.py` -> `import_labels.py` -> `agreement.py`.
+  - `bench_models.py` runs 3-repeat multi-model benchmarks tracking Spearman (C/D/R), within-1%, MAE, repeat SD, first-try `schema_valid`%, injection failures, P50/P95 latency, peak VRAM, train/test anchor splits, single-dimension scoring, JSON-schema ablations, and optional `topic_coverage.py` (`nomic-embed-text` cosine coverage with `coverage < 0.2 -> depth <= 3` cap, disabled until proven on human ground truth).
 
 ## Security & Operations (Phase 9)
 
