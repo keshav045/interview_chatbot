@@ -11,6 +11,8 @@ from app.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.core.middleware import RequestIdAndSecurityMiddleware
+from app.core.observability import init_observability
+from app.core.rate_limit import register_rate_limiter
 from app.db.session import init_db
 
 logger = get_logger("app.main")
@@ -25,6 +27,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         cfg.validate_runtime()
         init_db(cfg)
+        init_observability(cfg)
         logger.info("api_startup", env=cfg.env, llm_provider=cfg.llm_provider)
         yield
         logger.info("api_shutdown", env=cfg.env)
@@ -38,6 +41,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application.state.settings = cfg
 
+    register_rate_limiter(application, cfg)
     application.add_middleware(RequestIdAndSecurityMiddleware)
     application.add_middleware(
         CORSMiddleware,

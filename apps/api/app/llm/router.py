@@ -8,6 +8,7 @@ from tenacity import Retrying, retry_if_exception_type, stop_after_attempt, wait
 
 from app.config import Settings, get_settings, is_localhost_url
 from app.core.logging import get_logger
+from app.core.observability import emit_llm_observability_span
 from app.llm.base import (
     LLMError,
     LLMProvider,
@@ -72,6 +73,7 @@ class LLMRouter:
         wait_min_s: float = 0.1,
         wait_max_s: float = 1.0,
         circuit_breaker: CircuitBreaker | None = None,
+        settings: Settings | None = None,
     ) -> None:
         self.primary = primary
         self.fallback = fallback
@@ -82,6 +84,7 @@ class LLMRouter:
         self.wait_min_s = wait_min_s
         self.wait_max_s = wait_max_s
         self.circuit_breaker = circuit_breaker or CircuitBreaker()
+        self.settings = settings
 
     def _enforce_privacy(self, provider: LLMProvider, base_url: str | None) -> None:
         if self.privacy_mode != "local":
@@ -152,6 +155,15 @@ class LLMRouter:
                     latency_ms=result.latency_ms,
                     used_fallback=False,
                 )
+                if self.settings is not None:
+                    emit_llm_observability_span(
+                        self.settings,
+                        name="llm_router_primary",
+                        model=result.model,
+                        prompt_version="router",
+                        latency_ms=result.latency_ms,
+                        usage=result.usage,
+                    )
                 return result
             except LLMError as exc:
                 self.circuit_breaker.record_failure()
@@ -185,6 +197,15 @@ class LLMRouter:
             latency_ms=fb_result.latency_ms,
             used_fallback=True,
         )
+        if self.settings is not None:
+            emit_llm_observability_span(
+                self.settings,
+                name="llm_router_fallback",
+                model=fb_result.model,
+                prompt_version="router",
+                latency_ms=fb_result.latency_ms,
+                usage=fb_result.usage,
+            )
         return fb_result
 
 
@@ -235,4 +256,5 @@ def build_llm_router(
         privacy_mode=cfg.privacy_mode,
         primary_base_url=primary_url,
         fallback_base_url=fallback_url,
+        settings=cfg,
     )

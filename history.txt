@@ -544,3 +544,30 @@ Code Effect  :
   - Backend now exposes /api/v1/meta/roles, /api/v1/meta/privacy, and
     DELETE /api/v1/auth/account; frontend build and Playwright desktop + mobile
     E2E pass against live MockProvider API.
+
+[2026-11-29 17:03 +0530] Phase 9 - Security and operations hardening (Branch: phase-9-security-ops)
+What Changed :
+  - Added and pinned slowapi==0.1.10 in requirements/base.txt and bandit==1.9.4,
+    pip-audit==2.10.1, pytest-cov==7.1.0 in requirements/dev.txt.
+  - Configured rate_limit_upload, rate_limit_llm, rate_limit_auth, and
+    guest_daily_interview_cap in apps/api/app/config.py and .env.example.
+  - Implemented slowapi per-user / per-IP rate limiting (core/rate_limit.py)
+    with unified 429 RATE_LIMITED error responses and applied stricter limits
+    on /auth/*, /resumes, /interviews, /answers, and /audio routes; enforced
+    guest daily cap in services/interview_engine.py.
+  - Extended core/middleware.py with X-Frame-Options, Permissions-Policy,
+    API Content-Security-Policy, and prod HSTS headers.
+  - Implemented services/retention.py (expired resume, interview, artifact,
+    and guest session cleanup runner) and core/observability.py (optional
+    PII-scrubbing Sentry and metadata-only Langfuse hooks in llm/router.py).
+  - Hardened code_executor.py --tmpfs mount flags with documented # nosec B108.
+  - Added .github/dependabot.yml, docs/SECURITY_CHECKLIST.md, and
+    tests/security/test_security.py.
+Why Changed  :
+  Satisfy Section 15 security, privacy, rate-limiting, retention, observability,
+  and dependency audit controls before container packaging (Phase 9).
+Code Effect  :
+  - API enforces per-user/IP rate limits and guest caps, stamps hardening
+    headers, purges expired candidate data cleanly, and passes ruff, mypy,
+    bandit (0 issues), pip-audit (0 vulns), npm audit (0 vulns), and pytest
+    with 84% coverage.
