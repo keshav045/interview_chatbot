@@ -2,8 +2,10 @@
 Pydantic Request & Response Schemas for CodeMentor AI Backend
 """
 
-from typing import List, Optional, Dict, Any
+from typing import Dict, List, Optional
+
 from pydantic import BaseModel, Field
+
 
 class ChatReq(BaseModel):
     model: str = Field("lora", pattern="^(base|lora|qlora|full)$", description="Model variant to query")

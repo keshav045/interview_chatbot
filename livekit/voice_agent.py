@@ -4,19 +4,18 @@ Provides 1:1 Voice-to-Voice Technical Mock Interview practice powered by
 the fine-tuned LoRA / QLoRA model running on the FastAPI backend.
 """
 
-import os
-import asyncio
 import logging
+import os
+
 from livekit.agents import (
+    Agent,
+    AgentSession,
     AutoSubscribe,
     JobContext,
     WorkerOptions,
-    Agent,
-    AgentSession,
     cli,
-    llm
 )
-from livekit.plugins import silero, openai
+from livekit.plugins import openai, silero
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("voice_agent")

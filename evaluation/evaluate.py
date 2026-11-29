@@ -8,12 +8,12 @@ Implements Phase 6 evaluation protocol:
 - Aggregation into results/metrics.csv
 """
 
-import os
-import json
-import time
 import argparse
+import json
+import os
+from typing import Any, Dict, List
+
 import pandas as pd
-from typing import List, Dict, Any, Optional
 
 from evaluation.code_executor import run_tests
 
@@ -93,7 +93,7 @@ def compute_rouge_scores(predictions: List[Dict[str, Any]], ground_truths: List[
         print(f"Evaluate/rouge error: {e}. Calculating word overlap approximation...")
         # Lightweight token overlap fallback
         overlap_r1 = []
-        for p, r in zip(preds_text, refs_text):
+        for p, r in zip(preds_text, refs_text, strict=False):
             p_tokens = set(p.lower().split())
             r_tokens = set(r.lower().split())
             if r_tokens:

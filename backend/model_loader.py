@@ -8,18 +8,21 @@ Implements the multi-adapter design specified in Phase 7:
 - Graceful offline/simulation mode when weights are not present locally
 """
 
-import os
 import logging
-from typing import Optional, Any
+import os
+from typing import Optional
+
 from backend.inference import generate_with_model, simulated_response
+from backend.settings import get_settings
 
 logger = logging.getLogger("model_loader")
 
-BASE_MODEL_NAME = os.getenv("BASE_MODEL_NAME", "Qwen/Qwen2.5-0.5B-Instruct")
-LORA_PATH = os.getenv("LORA_ADAPTER_PATH", "models/lora_s42")
-QLORA_PATH = os.getenv("QLORA_ADAPTER_PATH", "models/qlora_s42")
-FULL_FT_PATH = os.getenv("FULL_FT_MODEL_PATH", "models/full_ft")
-DEVICE = os.getenv("DEVICE", "cpu")
+_settings = get_settings()
+BASE_MODEL_NAME = _settings.base_model_name
+LORA_PATH = _settings.lora_adapter_path
+QLORA_PATH = _settings.qlora_adapter_path
+FULL_FT_PATH = _settings.full_ft_model_path
+DEVICE = _settings.device
 
 class ModelManager:
     def __init__(self):
@@ -34,8 +37,8 @@ class ModelManager:
         """Attempts to load PyTorch base model and PEFT adapters if present."""
         try:
             import torch
-            from transformers import AutoModelForCausalLM, AutoTokenizer
             from peft import PeftModel
+            from transformers import AutoModelForCausalLM, AutoTokenizer
 
             # Check if base model or adapters exist locally
             if not os.path.exists(LORA_PATH) and not os.path.exists(QLORA_PATH) and not os.path.exists(FULL_FT_PATH):
