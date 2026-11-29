@@ -127,6 +127,13 @@ export function ReportPage() {
 
       <ErrorBanner error={actionError} />
 
+      {report.meta.used_mock || report.mock_warning ? (
+        <div className="banner banner-warning" role="alert">
+          <strong>Mock Provider Warning: </strong>
+          {report.mock_warning || "Generated with the mock provider - not a real evaluation"}
+        </div>
+      ) : null}
+
       <div className="banner banner-info">
         <strong>Notice: </strong>
         {report.disclaimer}
@@ -354,8 +361,10 @@ export function ReportPage() {
           </table>
         </div>
         <p className="muted" style={{ marginTop: "0.85rem", marginBottom: 0 }}>
-          Provenance: Judge Model {report.meta.judge_model} | Rubric {report.meta.prompt_version} |{" "}
-          Runs {report.meta.judge_runs} | Coach {report.meta.coach_prompt_version}
+          Provenance: Interviewer {report.meta.interviewer_provider} ({report.meta.interviewer_model}) |{" "}
+          Judge {report.meta.judge_provider} ({report.meta.judge_model}) | Rubric{" "}
+          {report.meta.prompt_version} | Runs {report.meta.judge_runs} | Coach{" "}
+          {report.meta.coach_prompt_version}
         </p>
       </section>
     </div>

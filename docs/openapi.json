@@ -34,7 +34,7 @@
           "health"
         ],
         "summary": "Readyz",
-        "description": "Verify database connectivity and LLM provider configuration.",
+        "description": "Verify database connectivity, Ollama reachability, and required model presence.",
         "operationId": "readyz_api_v1_readyz_get",
         "responses": {
           "200": {
@@ -934,6 +934,28 @@
         }
       }
     },
+    "/api/v1/dev/metrics": {
+      "get": {
+        "tags": [
+          "dev"
+        ],
+        "summary": "Get Dev Stage Metrics",
+        "description": "Return P50 and P95 timings per stage in dev; returns 404 when ENV=prod.",
+        "operationId": "get_dev_stage_metrics_api_v1_dev_metrics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevMetricsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/healthz": {
       "get": {
         "tags": [
@@ -962,7 +984,7 @@
           "health"
         ],
         "summary": "Readyz",
-        "description": "Verify database connectivity and LLM provider configuration.",
+        "description": "Verify database connectivity, Ollama reachability, and required model presence.",
         "operationId": "readyz_readyz_get",
         "responses": {
           "200": {
@@ -1319,6 +1341,23 @@
         ],
         "title": "DeliveryMetrics",
         "description": "Deterministic voice delivery proxy metrics (Appendix A & D)."
+      },
+      "DevMetricsResponse": {
+        "properties": {
+          "stages": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageLatencySummary"
+            },
+            "type": "object",
+            "title": "Stages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stages"
+        ],
+        "title": "DevMetricsResponse",
+        "description": "Per-stage P50/P95 latency metrics across upload, convert, stt, judge, and report."
       },
       "Experience": {
         "properties": {
@@ -1983,9 +2022,24 @@
       },
       "ReportMeta": {
         "properties": {
+          "judge_provider": {
+            "type": "string",
+            "title": "Judge Provider",
+            "default": "unknown"
+          },
           "judge_model": {
             "type": "string",
             "title": "Judge Model"
+          },
+          "interviewer_provider": {
+            "type": "string",
+            "title": "Interviewer Provider",
+            "default": "unknown"
+          },
+          "interviewer_model": {
+            "type": "string",
+            "title": "Interviewer Model",
+            "default": "unknown"
           },
           "prompt_version": {
             "type": "string",
@@ -1999,6 +2053,11 @@
             "type": "string",
             "title": "Coach Prompt Version",
             "default": "coach-v1"
+          },
+          "used_mock": {
+            "type": "boolean",
+            "title": "Used Mock",
+            "default": false
           }
         },
         "type": "object",
@@ -2008,7 +2067,7 @@
           "judge_runs"
         ],
         "title": "ReportMeta",
-        "description": "Model, rubric prompt, and repeat-run provenance metadata."
+        "description": "Model, provider, rubric prompt, and repeat-run provenance metadata."
       },
       "ReportOverall": {
         "properties": {
@@ -2128,6 +2187,17 @@
             "type": "string",
             "title": "Confidence Note",
             "default": "Delivery confidence is a deterministic proxy derived from speaking pace, pauses, fillers, and hedges."
+          },
+          "mock_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mock Warning"
           },
           "meta": {
             "$ref": "#/components/schemas/ReportMeta"
@@ -2508,6 +2578,35 @@
         ],
         "title": "RolesListResponse",
         "description": "Available target interview roles."
+      },
+      "StageLatencySummary": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "p50_ms": {
+            "type": "number",
+            "title": "P50 Ms"
+          },
+          "p95_ms": {
+            "type": "number",
+            "title": "P95 Ms"
+          },
+          "max_ms": {
+            "type": "number",
+            "title": "Max Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "p50_ms",
+          "p95_ms",
+          "max_ms"
+        ],
+        "title": "StageLatencySummary",
+        "description": "Summary percentiles for one measured pipeline stage."
       },
       "TokenResponse": {
         "properties": {

@@ -1,4 +1,4 @@
-# InterviewX Architecture (Phase 10 Final Architecture)
+# InterviewX Architecture (Phases 0-11 Local Stack Architecture)
 
 **InterviewX** is a resume-based AI technical interview and evaluation platform.
 
@@ -14,20 +14,20 @@ interview_chatbot/
     workflows/ci.yml       # ruff, mypy, pytest (>=75% cov), bandit, pip-audit, OpenAPI, E2E, Docker
   apps/api/
     alembic.ini            # Alembic migration config
-    migrations/            # SQLAlchemy migrations
+    migrations/            # SQLAlchemy migrations (0001_initial_schema, 0002_add_score_judge_provider)
     app/
       main.py              # FastAPI app factory, rate-limit middleware & startup checks
-      config.py              # pydantic-settings BaseSettings & prod guardrails
+      config.py            # pydantic-settings BaseSettings, role-split LLM & prod guardrails
       deps.py              # Settings, DB session, and JWT Bearer dependencies
       security.py          # Argon2 + PyJWT helpers
-      api/v1/              # auth, resumes, interviews, reports, meta, health
+      api/v1/              # auth, resumes, interviews, reports, meta, health, dev (metrics)
       core/                # structlog JSON logging, error envelope, request_id & security headers,
-                           # slowapi rate limiting, optional Sentry & Langfuse hooks
-      db/                  # SQLAlchemy 2 base, session/engine, 8 ORM tables
+                           # stage timing metrics, slowapi rate limiting, optional Sentry & Langfuse
+      db/                  # SQLAlchemy 2 base, session/engine, additive schema guard, 8 ORM tables
       services/            # code_executor, resume_parser/extractor, role_loader,
                            # question_planner, interview_engine, judge, delivery_metrics,
                            # aggregator, stt, tts, report_builder, pdf_report, retention
-      llm/                 # LLMProvider protocol, Mock/Ollama/OpenAICompat, LLMRouter
+      llm/                 # LLMProvider protocol, Mock/Ollama/OpenAICompat, LLMRouter (no silent mock)
       prompts/             # Versioned prompt markdown templates
       data/                # scoring_config.yaml + roles/*.yaml + question_bank.yaml
       schemas/             # common, resume, interview, scoring, audio, report Pydantic contracts
@@ -44,11 +44,26 @@ interview_chatbot/
     screenshots/           # Playwright UI screenshots rendered in README.md
   evals/
     resume_eval/           # 10-resume extraction corpus and recall runner
-    judge_eval/            # 45-pair dual-human calibration dataset, run_eval.py, report.md
+    judge_eval/            # 45-pair calibration dataset, run_eval.py, report.md
     voice_eval/            # 5-recording speech benchmark measuring CPU RTF
   research/                # Archived CodeMentor AI research artifacts
   tests/                   # unit/, integration/, security/, e2e/ (Playwright)
 ```
+
+## Phase 11 Local Free Stack & Telemetry Additions (Packages A, B, E)
+
+- **Role-Split Local Ollama Wiring (`config.py`, `llm/ollama.py`, `llm/router.py`, `api/v1/health.py`)**:
+  - `OllamaProvider` posts to `/api/chat` with structured `format` JSON schema, `options.num_ctx` (`OLLAMA_NUM_CTX=4096`), `keep_alive` (`OLLAMA_KEEP_ALIVE="30m"`), and role-specific HTTP timeouts (`LLM_TIMEOUT_INTERVIEWER_S=30.0`, `LLM_TIMEOUT_JUDGE_S=90.0`).
+  - Supports separate interviewer and judge endpoints/models via `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_MODEL_INTERVIEWER` and `LLM_PROVIDER_JUDGE`, `LLM_BASE_URL_JUDGE`, `LLM_MODEL_JUDGE`.
+  - `LOCAL_LLM_HOSTS` (`localhost,127.0.0.1,::1` default) permits explicit loopback, private IP, or single-label Docker service hostnames (e.g., `ollama`, `host.docker.internal`) under `PRIVACY_MODE=local` while rejecting any public FQDN.
+  - `GET /readyz` verifies Ollama `/api/tags` reachability (`503 LLM_UNAVAILABLE`) and confirms every configured interviewer/judge/fallback model is pulled (`503 LLM_MODEL_MISSING`).
+- **Explicit Mock Provenance & No Silent Fallback (`config.py`, `llm/router.py`, `core/errors.py`, `migrations/0002_...`, `pdf_report.py`, `ReportPage.tsx`)**:
+  - `ALLOW_MOCK_FALLBACK=false` by default (prohibited in `ENV=prod`). `MockProvider` executes only when explicitly configured via `LLM_PROVIDER=mock` or in `ENV=dev` with `ALLOW_MOCK_FALLBACK=true`.
+  - Failing primary providers retry boundedly or try an optional configured `LLM_FALLBACK_MODEL` on the same real provider; exhausted failures raise `LLMUnavailableError`, mapped by `errors.py` to HTTP `503 LLM_UNAVAILABLE` (`interview.status="failed"` cleanly on background scoring failures).
+  - `Score.judge_provider` (migration `0002_add_score_judge_provider`) and `ReportMeta` (`judge_provider`, `judge_model`, `interviewer_provider`, `interviewer_model`, `used_mock`) record exact execution provenance. Whenever any mock output contributed, `ReportPayload.mock_warning`, the PDF header, and `ReportPage.tsx` render `"Generated with the mock provider - not a real evaluation"`.
+- **Stage Latency Instrumentation (`core/timing.py`, `api/v1/dev.py`)**:
+  - `stage_timer` wraps `upload`, `convert`, `stt`, `judge`, and `report`, emitting metadata-only `stage_timing` logs (never resume/answer text) and accumulating bounded percentile samples.
+  - `GET /api/v1/dev/metrics` returns `{stages: {count, p50_ms, p95_ms, max_ms}}` in `ENV=dev` and returns `404` when `ENV=prod`.
 
 ## Security & Operations (Phase 9)
 

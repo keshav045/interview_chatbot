@@ -83,12 +83,16 @@ class CoachOutput(BaseModel):
 
 
 class ReportMeta(BaseModel):
-    """Model, rubric prompt, and repeat-run provenance metadata."""
+    """Model, provider, rubric prompt, and repeat-run provenance metadata."""
 
+    judge_provider: str = "unknown"
     judge_model: str
+    interviewer_provider: str = "unknown"
+    interviewer_model: str = "unknown"
     prompt_version: str
     judge_runs: int
     coach_prompt_version: str = "coach-v1"
+    used_mock: bool = False
 
 
 class ReportPayload(BaseModel):
@@ -112,6 +116,7 @@ class ReportPayload(BaseModel):
     confidence_note: str = (
         "Delivery confidence is a deterministic proxy derived from speaking pace, pauses, fillers, and hedges."
     )
+    mock_warning: Optional[str] = None
     meta: ReportMeta
 
 

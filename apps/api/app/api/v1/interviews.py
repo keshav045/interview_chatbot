@@ -19,9 +19,11 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.core.errors import AppError
 from app.core.rate_limit import get_llm_limit, get_upload_limit, limiter
+from app.core.timing import stage_timer
 from app.db.models import Answer, AuditEvent, Interview, Report, Score, User
 from app.db.session import create_db_engine, create_session_factory
 from app.deps import get_app_settings, get_current_user, get_db_session
+from app.llm.base import LLMError
 from app.llm.router import build_llm_router
 from app.schemas.audio import AudioTranscriptResponse
 from app.schemas.interview import (
@@ -40,7 +42,7 @@ from app.services.interview_engine import (
     get_interview_status,
     submit_answer,
 )
-from app.services.judge import judge_answer_full
+from app.services.judge import judge_answer_full_detailed
 from app.services.report_builder import build_and_store_report
 from app.services.role_loader import load_role_profile
 from app.services.stt import (
@@ -84,53 +86,51 @@ def _run_background_post_answer(
                 continue
             topics = comp_topics.get(q.competency, [q.competency])
             excerpt = f"Referenced item: {q.resume_ref}" if q.resume_ref else ""
-            (
-                clarity,
-                depth,
-                relevance,
-                evidence_map,
-                strengths,
-                weaknesses,
-                judge_model,
-                prompt_version,
-                run_count,
-                flags,
-            ) = judge_answer_full(
-                question_text=q.text,
-                answer_text=ans.text,
-                expected_topics=topics,
-                resume_excerpt=excerpt,
-                provider=provider,
-                settings=settings,
-            )
+            with stage_timer(
+                "judge",
+                interview_id=interview_id,
+                question_idx=q.idx,
+                provider=provider.provider_name,
+                model=settings.resolve_role_model("judge"),
+            ):
+                eval_res = judge_answer_full_detailed(
+                    question_text=q.text,
+                    answer_text=ans.text,
+                    expected_topics=topics,
+                    resume_excerpt=excerpt,
+                    provider=provider,
+                    settings=settings,
+                )
             if ans.score is None:
                 db.add(
                     Score(
                         answer_id=ans.id,
-                        clarity=clarity,
-                        depth=depth,
-                        relevance=relevance,
+                        clarity=eval_res.clarity,
+                        depth=eval_res.depth,
+                        relevance=eval_res.relevance,
                         confidence=None,
-                        evidence_json=evidence_map,
-                        strengths=strengths,
-                        weaknesses=weaknesses,
-                        judge_model=judge_model,
-                        prompt_version=prompt_version,
-                        run_count=run_count,
-                        flags_json=flags,
+                        evidence_json=eval_res.evidence,
+                        strengths=eval_res.strengths,
+                        weaknesses=eval_res.weaknesses,
+                        judge_provider=eval_res.judge_provider,
+                        judge_model=eval_res.judge_model,
+                        prompt_version=eval_res.prompt_version,
+                        run_count=eval_res.run_count,
+                        flags_json=eval_res.flags,
                     )
                 )
             else:
-                ans.score.clarity = clarity
-                ans.score.depth = depth
-                ans.score.relevance = relevance
-                ans.score.evidence_json = evidence_map
-                ans.score.strengths = strengths
-                ans.score.weaknesses = weaknesses
-                ans.score.judge_model = judge_model
-                ans.score.prompt_version = prompt_version
-                ans.score.run_count = run_count
-                ans.score.flags_json = flags
+                ans.score.clarity = eval_res.clarity
+                ans.score.depth = eval_res.depth
+                ans.score.relevance = eval_res.relevance
+                ans.score.evidence_json = eval_res.evidence
+                ans.score.strengths = eval_res.strengths
+                ans.score.weaknesses = eval_res.weaknesses
+                ans.score.judge_provider = eval_res.judge_provider
+                ans.score.judge_model = eval_res.judge_model
+                ans.score.prompt_version = eval_res.prompt_version
+                ans.score.run_count = eval_res.run_count
+                ans.score.flags_json = eval_res.flags
         db.commit()
 
         if done:
@@ -140,6 +140,12 @@ def _run_background_post_answer(
                 settings=settings,
                 provider=provider,
             )
+    except LLMError:
+        db.rollback()
+        failed_iv = db.get(Interview, interview_id)
+        if failed_iv is not None:
+            failed_iv.status = "failed"
+            db.commit()
     finally:
         db.close()
         engine.dispose()
@@ -180,6 +186,7 @@ def post_answer(
     """Submit a candidate answer and receive next question, follow-up, or completion flag."""
     del request
     provider = build_llm_router(settings, role="judge")
+    interviewer_provider = build_llm_router(settings, role="interviewer")
     resp = submit_answer(
         db,
         interview_id=interview_id,
@@ -187,6 +194,7 @@ def post_answer(
         body=body,
         provider=provider,
         settings=settings,
+        interviewer_provider=interviewer_provider,
     )
     background_tasks.add_task(
         _run_background_post_answer, interview_id, settings, resp.done, body.question_id
@@ -220,20 +228,28 @@ async def upload_audio_answer(
     if target_q is None:
         raise AppError(404, "QUESTION_NOT_FOUND", "Question not found in this interview.")
 
-    raw_bytes = await file.read()
-    stored_path = validate_and_store_audio(
-        file.filename or "answer.webm",
-        raw_bytes,
-        keep_audio=keep_audio,
-        settings=settings,
-    )
+    with stage_timer("upload", interview_id=interview_id, question_idx=target_q.idx):
+        raw_bytes = await file.read()
+        stored_path = validate_and_store_audio(
+            file.filename or "answer.webm",
+            raw_bytes,
+            keep_audio=keep_audio,
+            settings=settings,
+        )
     wav_path = stored_path.with_suffix(".16k.wav")
     retained_path: str | None = str(stored_path) if keep_audio else None
 
     try:
-        duration_s = convert_to_16khz_mono_wav(stored_path, wav_path)
-        tx = transcribe_with_faster_whisper(wav_path, duration_s, settings=settings)
-        metrics = compute_metrics_from_transcription(tx)
+        with stage_timer("convert", interview_id=interview_id, question_idx=target_q.idx):
+            duration_s = convert_to_16khz_mono_wav(stored_path, wav_path)
+        with stage_timer(
+            "stt",
+            interview_id=interview_id,
+            question_idx=target_q.idx,
+            model=settings.stt_model,
+        ):
+            tx = transcribe_with_faster_whisper(wav_path, duration_s, settings=settings)
+            metrics = compute_metrics_from_transcription(tx)
     except AppError:
         stored_path.unlink(missing_ok=True)
         wav_path.unlink(missing_ok=True)

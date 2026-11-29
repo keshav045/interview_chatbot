@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * Readyz
-         * @description Verify database connectivity and LLM provider configuration.
+         * @description Verify database connectivity, Ollama reachability, and required model presence.
          */
         get: operations["readyz_api_v1_readyz_get"];
         put?: never;
@@ -376,6 +376,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dev/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dev Stage Metrics
+         * @description Return P50 and P95 timings per stage in dev; returns 404 when ENV=prod.
+         */
+        get: operations["get_dev_stage_metrics_api_v1_dev_metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -405,7 +425,7 @@ export interface paths {
         };
         /**
          * Readyz
-         * @description Verify database connectivity and LLM provider configuration.
+         * @description Verify database connectivity, Ollama reachability, and required model presence.
          */
         get: operations["readyz_readyz_get"];
         put?: never;
@@ -546,6 +566,16 @@ export interface components {
             response_latency_s?: number | null;
             /** Confidence Score */
             confidence_score?: number | null;
+        };
+        /**
+         * DevMetricsResponse
+         * @description Per-stage P50/P95 latency metrics across upload, convert, stt, judge, and report.
+         */
+        DevMetricsResponse: {
+            /** Stages */
+            stages: {
+                [key: string]: components["schemas"]["StageLatencySummary"];
+            };
         };
         /**
          * Experience
@@ -847,11 +877,26 @@ export interface components {
         };
         /**
          * ReportMeta
-         * @description Model, rubric prompt, and repeat-run provenance metadata.
+         * @description Model, provider, rubric prompt, and repeat-run provenance metadata.
          */
         ReportMeta: {
+            /**
+             * Judge Provider
+             * @default unknown
+             */
+            judge_provider: string;
             /** Judge Model */
             judge_model: string;
+            /**
+             * Interviewer Provider
+             * @default unknown
+             */
+            interviewer_provider: string;
+            /**
+             * Interviewer Model
+             * @default unknown
+             */
+            interviewer_model: string;
             /** Prompt Version */
             prompt_version: string;
             /** Judge Runs */
@@ -861,6 +906,11 @@ export interface components {
              * @default coach-v1
              */
             coach_prompt_version: string;
+            /**
+             * Used Mock
+             * @default false
+             */
+            used_mock: boolean;
         };
         /**
          * ReportOverall
@@ -918,6 +968,8 @@ export interface components {
              * @default Delivery confidence is a deterministic proxy derived from speaking pace, pauses, fillers, and hedges.
              */
             confidence_note: string;
+            /** Mock Warning */
+            mock_warning?: string | null;
             meta: components["schemas"]["ReportMeta"];
         };
         /**
@@ -1092,6 +1144,20 @@ export interface components {
         RolesListResponse: {
             /** Roles */
             roles: components["schemas"]["RoleOption"][];
+        };
+        /**
+         * StageLatencySummary
+         * @description Summary percentiles for one measured pipeline stage.
+         */
+        StageLatencySummary: {
+            /** Count */
+            count: number;
+            /** P50 Ms */
+            p50_ms: number;
+            /** P95 Ms */
+            p95_ms: number;
+            /** Max Ms */
+            max_ms: number;
         };
         /**
          * TokenResponse
@@ -1759,6 +1825,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrivacyInfoResponse"];
+                };
+            };
+        };
+    };
+    get_dev_stage_metrics_api_v1_dev_metrics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevMetricsResponse"];
                 };
             };
         };
