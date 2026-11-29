@@ -45,7 +45,7 @@ def run_tests_docker(generated_code: str, test_code: str) -> bool:
             "64",
             "--read-only",
             "--tmpfs",
-            "/tmp",
+            "/tmp:rw,noexec,nosuid,size=64m",  # nosec B108 - isolated container tmpfs mount
             "-v",
             f"{host_dir}:/work:ro",
             "-w",

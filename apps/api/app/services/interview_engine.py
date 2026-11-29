@@ -1,12 +1,13 @@
 """Persistent database-backed interview state machine and orchestration."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.config import Settings
+from app.config import Settings, get_settings
 from app.core.errors import AppError
-from app.db.models import Answer, AuditEvent, Interview, Question, Resume, Score
+from app.db.models import Answer, AuditEvent, Interview, Question, Resume, Score, User
 from app.llm.base import LLMError, LLMProvider
 from app.prompts import load_prompt
 from app.schemas.interview import (
@@ -50,9 +51,29 @@ def create_interview_session(
     user_id: str,
     body: InterviewCreateRequest,
     provider: LLMProvider,
+    settings: Settings | None = None,
     request_id: str = "-",
 ) -> InterviewCreateResponse:
-    """Validate resume ownership, plan questions, and persist active interview state."""
+    """Validate resume ownership, guest caps, plan questions, and persist active interview state."""
+    cfg = settings or get_settings()
+    user = db.get(User, user_id)
+    if user is not None and user.is_guest:
+        cutoff_24h = datetime.now(timezone.utc) - timedelta(hours=24)
+        recent_count = int(
+            db.scalar(
+                select(func.count())
+                .select_from(Interview)
+                .where(Interview.user_id == user_id, Interview.started_at >= cutoff_24h)
+            )
+            or 0
+        )
+        if recent_count >= cfg.guest_daily_interview_cap:
+            raise AppError(
+                429,
+                "GUEST_DAILY_LIMIT",
+                f"Guest sessions are limited to {cfg.guest_daily_interview_cap} interviews per 24 hours.",
+            )
+
     resume = db.get(Resume, body.resume_id)
     if resume is None:
         raise AppError(404, "RESUME_NOT_FOUND", "Resume not found.")

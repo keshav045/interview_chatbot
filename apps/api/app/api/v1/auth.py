@@ -3,13 +3,14 @@
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.core.errors import AppError
+from app.core.rate_limit import get_auth_limit, limiter
 from app.db.models import AuditEvent, User
 from app.deps import get_app_settings, get_current_user, get_db_session
 from app.security import create_access_token, hash_password, verify_password
@@ -42,12 +43,15 @@ class DeleteAccountResponse(BaseModel):
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit(get_auth_limit)
 def register(
+    request: Request,
     body: AuthCredentialsRequest,
     db: Session = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
 ) -> TokenResponse:
     """Create a password-protected candidate account and return a JWT."""
+    del request
     email_norm = body.email.strip().lower()
     if "@" not in email_norm:
         raise AppError(422, "INVALID_EMAIL", "A valid email address is required.")
@@ -70,12 +74,15 @@ def register(
 
 
 @router.post("/login", response_model=TokenResponse)
+@limiter.limit(get_auth_limit)
 def login(
+    request: Request,
     body: AuthCredentialsRequest,
     db: Session = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
 ) -> TokenResponse:
     """Verify credentials and return a JWT access token."""
+    del request
     email_norm = body.email.strip().lower()
     user = db.scalar(select(User).where(User.email == email_norm))
     if user is None or user.is_guest or not verify_password(body.password, user.password_hash):
@@ -88,11 +95,14 @@ def login(
 
 
 @router.post("/guest", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit(get_auth_limit)
 def create_guest_session(
+    request: Request,
     db: Session = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
 ) -> TokenResponse:
     """Issue a short-lived guest account and JWT for demo mode."""
+    del request
     guest_id = uuid.uuid4().hex
     user = User(
         email=f"guest-{guest_id}@guest.local",

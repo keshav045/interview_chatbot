@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60
 
     rate_limit_default: str = "60/minute"
+    rate_limit_upload: str = "10/minute"
+    rate_limit_llm: str = "20/minute"
+    rate_limit_auth: str = "20/minute"
+    guest_daily_interview_cap: int = 5
     max_upload_mb: int = 5
     max_pdf_pages: int = 6
     retention_days: int = 30

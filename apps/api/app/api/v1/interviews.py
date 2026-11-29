@@ -2,12 +2,23 @@
 
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.core.errors import AppError
+from app.core.rate_limit import get_llm_limit, get_upload_limit, limiter
 from app.db.models import Answer, AuditEvent, Interview, Report, Score, User
 from app.db.session import create_db_engine, create_session_factory
 from app.deps import get_app_settings, get_current_user, get_db_session
@@ -135,24 +146,30 @@ def _run_background_post_answer(
 
 
 @router.post("", response_model=InterviewCreateResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit(get_llm_limit)
 def create_interview(
+    request: Request,
     body: InterviewCreateRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
 ) -> InterviewCreateResponse:
     """Create an interview session, plan tailored questions, and return the first question."""
+    del request
     provider = build_llm_router(settings, role="interviewer")
     return create_interview_session(
         db,
         user_id=current_user.id,
         body=body,
         provider=provider,
+        settings=settings,
     )
 
 
 @router.post("/{interview_id}/answers", response_model=AnswerSubmitResponse)
+@limiter.limit(get_llm_limit)
 def post_answer(
+    request: Request,
     interview_id: str,
     body: AnswerSubmitRequest,
     background_tasks: BackgroundTasks,
@@ -161,6 +178,7 @@ def post_answer(
     settings: Settings = Depends(get_app_settings),
 ) -> AnswerSubmitResponse:
     """Submit a candidate answer and receive next question, follow-up, or completion flag."""
+    del request
     provider = build_llm_router(settings, role="judge")
     resp = submit_answer(
         db,
@@ -177,7 +195,9 @@ def post_answer(
 
 
 @router.post("/{interview_id}/audio", response_model=AudioTranscriptResponse)
+@limiter.limit(get_upload_limit)
 async def upload_audio_answer(
+    request: Request,
     interview_id: str,
     question_id: str = Form(...),
     keep_audio: bool = Form(default=False),
@@ -187,6 +207,7 @@ async def upload_audio_answer(
     settings: Settings = Depends(get_app_settings),
 ) -> AudioTranscriptResponse:
     """Transcribe spoken answer, compute delivery metrics, and store pending metadata."""
+    del request
     interview = db.get(Interview, interview_id)
     if interview is None:
         raise AppError(404, "INTERVIEW_NOT_FOUND", "Interview not found.")
