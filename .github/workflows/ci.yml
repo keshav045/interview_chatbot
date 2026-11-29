@@ -28,6 +28,9 @@ jobs:
       - name: Run ruff lint check
         run: ruff check .
 
+      - name: Run mypy type check
+        run: mypy apps/api/app
+
       - name: Run pytest suite
         run: pytest tests/ -v
 
