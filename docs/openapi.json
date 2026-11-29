@@ -1,0 +1,2589 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "InterviewX API",
+    "description": "Resume-based AI Interview and Evaluation Platform",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/healthz": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Healthz",
+        "description": "Return service liveness status.",
+        "operationId": "healthz_api_v1_healthz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/readyz": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Readyz",
+        "description": "Verify database connectivity and LLM provider configuration.",
+        "operationId": "readyz_api_v1_readyz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Register",
+        "description": "Create a password-protected candidate account and return a JWT.",
+        "operationId": "register_api_v1_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthCredentialsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Login",
+        "description": "Verify credentials and return a JWT access token.",
+        "operationId": "login_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthCredentialsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/guest": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Create Guest Session",
+        "description": "Issue a short-lived guest account and JWT for demo mode.",
+        "operationId": "create_guest_session_api_v1_auth_guest_post",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/account": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Delete Account",
+        "description": "Delete the current user, uploaded resumes, audio recordings, reports, and history.",
+        "operationId": "delete_account_api_v1_auth_account_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteAccountResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/resumes": {
+      "post": {
+        "tags": [
+          "resumes"
+        ],
+        "summary": "Upload Resume",
+        "description": "Upload PDF/DOCX resume, extract structured profile, and persist to DB.",
+        "operationId": "upload_resume_api_v1_resumes_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_resume_api_v1_resumes_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/resumes/{resume_id}": {
+      "get": {
+        "tags": [
+          "resumes"
+        ],
+        "summary": "Get Resume",
+        "description": "Fetch parsed resume profile owned by the authenticated user.",
+        "operationId": "get_resume_api_v1_resumes__resume_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "resume_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Resume Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "resumes"
+        ],
+        "summary": "Delete Resume",
+        "description": "Delete resume file on disk and DB record, optionally cascading interviews.",
+        "operationId": "delete_resume_api_v1_resumes__resume_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "resume_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Resume Id"
+            }
+          },
+          {
+            "name": "cascade",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Cascade"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Resume Api V1 Resumes  Resume Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/resumes/{resume_id}/profile": {
+      "put": {
+        "tags": [
+          "resumes"
+        ],
+        "summary": "Update Resume Profile",
+        "description": "Save candidate corrections to their parsed ResumeProfile.",
+        "operationId": "update_resume_profile_api_v1_resumes__resume_id__profile_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "resume_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Resume Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeProfile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/interviews": {
+      "post": {
+        "tags": [
+          "interviews"
+        ],
+        "summary": "Create Interview",
+        "description": "Create an interview session, plan tailored questions, and return the first question.",
+        "operationId": "create_interview_api_v1_interviews_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InterviewCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterviewCreateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "interviews"
+        ],
+        "summary": "List Interviews",
+        "description": "List paginated interview history for the authenticated user.",
+        "operationId": "list_interviews_api_v1_interviews_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterviewHistoryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/interviews/{interview_id}/answers": {
+      "post": {
+        "tags": [
+          "interviews"
+        ],
+        "summary": "Post Answer",
+        "description": "Submit a candidate answer and receive next question, follow-up, or completion flag.",
+        "operationId": "post_answer_api_v1_interviews__interview_id__answers_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "interview_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Interview Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerSubmitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerSubmitResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/interviews/{interview_id}/audio": {
+      "post": {
+        "tags": [
+          "interviews"
+        ],
+        "summary": "Upload Audio Answer",
+        "description": "Transcribe spoken answer, compute delivery metrics, and store pending metadata.",
+        "operationId": "upload_audio_answer_api_v1_interviews__interview_id__audio_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "interview_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Interview Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_audio_answer_api_v1_interviews__interview_id__audio_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AudioTranscriptResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/interviews/{interview_id}/finish": {
+      "post": {
+        "tags": [
+          "interviews"
+        ],
+        "summary": "Finish Early",
+        "description": "End an interview early and mark it finished.",
+        "operationId": "finish_early_api_v1_interviews__interview_id__finish_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "interview_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Interview Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterviewFinishResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/interviews/{interview_id}": {
+      "get": {
+        "tags": [
+          "interviews"
+        ],
+        "summary": "Get Interview",
+        "description": "Fetch persisted interview status, questions, and progress.",
+        "operationId": "get_interview_api_v1_interviews__interview_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "interview_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Interview Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterviewStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "interviews"
+        ],
+        "summary": "Delete Interview",
+        "description": "Delete an interview and cascade-remove its questions, answers, scores, and report.",
+        "operationId": "delete_interview_api_v1_interviews__interview_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "interview_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Interview Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Interview Api V1 Interviews  Interview Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/interviews/{interview_id}/report": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Get Interview Report",
+        "description": "Return evaluation report JSON, or HTTP 202 while background scoring finishes.",
+        "operationId": "get_interview_report_api_v1_interviews__interview_id__report_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "interview_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Interview Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ReportPayload"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReportPendingResponse"
+                    }
+                  ],
+                  "title": "Response Get Interview Report Api V1 Interviews  Interview Id  Report Get",
+                  "$ref": "#/components/schemas/ReportPayload"
+                }
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportPendingResponse"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/interviews/{interview_id}/report.pdf": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Get Interview Report Pdf",
+        "description": "Download the multi-page PDF evaluation report, or HTTP 202 while scoring runs.",
+        "operationId": "get_interview_report_pdf_api_v1_interviews__interview_id__report_pdf_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "interview_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Interview Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportPendingResponse"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meta/roles": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Get Roles",
+        "description": "List available interview role profiles.",
+        "operationId": "get_roles_api_v1_meta_roles_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RolesListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meta/privacy": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Get Privacy Info",
+        "description": "Return runtime data retention and LLM cloud disclosure settings.",
+        "operationId": "get_privacy_info_api_v1_meta_privacy_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyInfoResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Healthz",
+        "description": "Return service liveness status.",
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Readyz",
+        "description": "Verify database connectivity and LLM provider configuration.",
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ActionItem": {
+        "properties": {
+          "day": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": 1.0,
+            "title": "Day"
+          },
+          "task": {
+            "type": "string",
+            "maxLength": 350,
+            "minLength": 5,
+            "title": "Task"
+          },
+          "linked_question_idx": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Question Idx"
+          },
+          "done_when": {
+            "type": "string",
+            "maxLength": 350,
+            "minLength": 5,
+            "title": "Done When"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "task",
+          "done_when"
+        ],
+        "title": "ActionItem",
+        "description": "Measurable 7-day coaching action linked to a question or missing skill."
+      },
+      "AnswerSubmitRequest": {
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "title": "Question Id"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 300.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "text"
+        ],
+        "title": "AnswerSubmitRequest",
+        "description": "Request body for POST /api/v1/interviews/{id}/answers (Section 7.2)."
+      },
+      "AnswerSubmitResponse": {
+        "properties": {
+          "done": {
+            "type": "boolean",
+            "title": "Done"
+          },
+          "next_question": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuestionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "progress": {
+            "$ref": "#/components/schemas/InterviewProgress"
+          },
+          "feedback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveFeedback"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "done",
+          "progress"
+        ],
+        "title": "AnswerSubmitResponse",
+        "description": "Response body for POST /api/v1/interviews/{id}/answers."
+      },
+      "AudioTranscriptResponse": {
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "title": "Question Id"
+          },
+          "transcript": {
+            "type": "string",
+            "title": "Transcript"
+          },
+          "delivery_metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stt_engine": {
+            "type": "string",
+            "title": "Stt Engine"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "real_time_factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Real Time Factor"
+          },
+          "audio_retained": {
+            "type": "boolean",
+            "title": "Audio Retained",
+            "default": false
+          },
+          "fallback_to_text": {
+            "type": "boolean",
+            "title": "Fallback To Text",
+            "default": false
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "transcript",
+          "stt_engine"
+        ],
+        "title": "AudioTranscriptResponse",
+        "description": "Response returned by POST /api/v1/interviews/{id}/audio."
+      },
+      "AuthCredentialsRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 3,
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "AuthCredentialsRequest",
+        "description": "Registration / login credentials payload."
+      },
+      "Body_upload_audio_answer_api_v1_interviews__interview_id__audio_post": {
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "title": "Question Id"
+          },
+          "keep_audio": {
+            "type": "boolean",
+            "title": "Keep Audio",
+            "default": false
+          },
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "file"
+        ],
+        "title": "Body_upload_audio_answer_api_v1_interviews__interview_id__audio_post"
+      },
+      "Body_upload_resume_api_v1_resumes_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_resume_api_v1_resumes_post"
+      },
+      "DeleteAccountResponse": {
+        "properties": {
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "deleted_files": {
+            "type": "integer",
+            "title": "Deleted Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted",
+          "user_id",
+          "deleted_files"
+        ],
+        "title": "DeleteAccountResponse",
+        "description": "Confirmation payload after full candidate account & artifact deletion."
+      },
+      "DeliveryMetrics": {
+        "properties": {
+          "words": {
+            "type": "integer",
+            "title": "Words"
+          },
+          "duration_s": {
+            "type": "number",
+            "title": "Duration S"
+          },
+          "words_per_minute": {
+            "type": "number",
+            "title": "Words Per Minute"
+          },
+          "filler_rate": {
+            "type": "number",
+            "title": "Filler Rate"
+          },
+          "hedge_rate": {
+            "type": "number",
+            "title": "Hedge Rate"
+          },
+          "pause_count_long": {
+            "type": "integer",
+            "title": "Pause Count Long"
+          },
+          "response_latency_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Latency S"
+          },
+          "confidence_score": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "words",
+          "duration_s",
+          "words_per_minute",
+          "filler_rate",
+          "hedge_rate",
+          "pause_count_long"
+        ],
+        "title": "DeliveryMetrics",
+        "description": "Deterministic voice delivery proxy metrics (Appendix A & D)."
+      },
+      "Experience": {
+        "properties": {
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "highlights": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Highlights",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "company",
+          "title"
+        ],
+        "title": "Experience",
+        "description": "Structured work experience entry extracted from a candidate resume."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "env": {
+            "type": "string",
+            "title": "Env"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "env",
+          "version"
+        ],
+        "title": "HealthResponse",
+        "description": "Response payload for /healthz liveness probe."
+      },
+      "InterviewCreateRequest": {
+        "properties": {
+          "resume_id": {
+            "type": "string",
+            "title": "Resume Id"
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Role",
+            "default": "genai_engineer"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "junior",
+              "mid",
+              "senior"
+            ],
+            "title": "Level",
+            "default": "junior"
+          },
+          "jd_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 6000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jd Text"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "text",
+              "voice"
+            ],
+            "title": "Mode",
+            "default": "text"
+          },
+          "num_questions": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 3.0,
+            "title": "Num Questions",
+            "default": 8
+          }
+        },
+        "type": "object",
+        "required": [
+          "resume_id"
+        ],
+        "title": "InterviewCreateRequest",
+        "description": "Request body for POST /api/v1/interviews."
+      },
+      "InterviewCreateResponse": {
+        "properties": {
+          "interview_id": {
+            "type": "string",
+            "title": "Interview Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/InterviewProgress"
+          },
+          "question": {
+            "$ref": "#/components/schemas/QuestionOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "interview_id",
+          "status",
+          "progress",
+          "question"
+        ],
+        "title": "InterviewCreateResponse",
+        "description": "Response body for POST /api/v1/interviews (Section 7.1)."
+      },
+      "InterviewFinishResponse": {
+        "properties": {
+          "interview_id": {
+            "type": "string",
+            "title": "Interview Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "interview_id",
+          "status"
+        ],
+        "title": "InterviewFinishResponse",
+        "description": "Response body for POST /api/v1/interviews/{id}/finish."
+      },
+      "InterviewHistoryItem": {
+        "properties": {
+          "interview_id": {
+            "type": "string",
+            "title": "Interview Id"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "overall_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overall Score"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "interview_id",
+          "role",
+          "level",
+          "mode",
+          "status",
+          "started_at"
+        ],
+        "title": "InterviewHistoryItem",
+        "description": "Single row in GET /api/v1/interviews paginated history."
+      },
+      "InterviewHistoryResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InterviewHistoryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "InterviewHistoryResponse",
+        "description": "Paginated list of past interviews."
+      },
+      "InterviewProgress": {
+        "properties": {
+          "asked": {
+            "type": "integer",
+            "title": "Asked"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asked",
+          "total"
+        ],
+        "title": "InterviewProgress",
+        "description": "Question progress counters."
+      },
+      "InterviewStatusResponse": {
+        "properties": {
+          "interview_id": {
+            "type": "string",
+            "title": "Interview Id"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/InterviewProgress"
+          },
+          "current_question": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuestionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionOut"
+            },
+            "type": "array",
+            "title": "Questions",
+            "default": []
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "interview_id",
+          "role",
+          "level",
+          "mode",
+          "status",
+          "progress",
+          "started_at"
+        ],
+        "title": "InterviewStatusResponse",
+        "description": "Response body for GET /api/v1/interviews/{id}."
+      },
+      "LiveFeedback": {
+        "properties": {
+          "clarity": {
+            "type": "integer",
+            "title": "Clarity"
+          },
+          "depth": {
+            "type": "integer",
+            "title": "Depth"
+          },
+          "relevance": {
+            "type": "integer",
+            "title": "Relevance"
+          },
+          "strengths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strengths",
+            "default": []
+          },
+          "weaknesses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Weaknesses",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "clarity",
+          "depth",
+          "relevance"
+        ],
+        "title": "LiveFeedback",
+        "description": "Optional immediate answer score shown only when SHOW_LIVE_FEEDBACK=true."
+      },
+      "PrivacyInfoResponse": {
+        "properties": {
+          "privacy_mode": {
+            "type": "string",
+            "enum": [
+              "local",
+              "cloud"
+            ],
+            "title": "Privacy Mode"
+          },
+          "llm_provider": {
+            "type": "string",
+            "title": "Llm Provider"
+          },
+          "retention_days": {
+            "type": "integer",
+            "title": "Retention Days"
+          },
+          "show_live_feedback": {
+            "type": "boolean",
+            "title": "Show Live Feedback"
+          },
+          "tts_engine": {
+            "type": "string",
+            "title": "Tts Engine"
+          },
+          "max_upload_mb": {
+            "type": "integer",
+            "title": "Max Upload Mb"
+          },
+          "max_pdf_pages": {
+            "type": "integer",
+            "title": "Max Pdf Pages"
+          },
+          "stored_data_summary": {
+            "type": "string",
+            "title": "Stored Data Summary"
+          },
+          "cloud_transfer_summary": {
+            "type": "string",
+            "title": "Cloud Transfer Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "privacy_mode",
+          "llm_provider",
+          "retention_days",
+          "show_live_feedback",
+          "tts_engine",
+          "max_upload_mb",
+          "max_pdf_pages",
+          "stored_data_summary",
+          "cloud_transfer_summary"
+        ],
+        "title": "PrivacyInfoResponse",
+        "description": "Non-sensitive privacy, retention, and provider disclosure for Settings UI."
+      },
+      "Project": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "default": ""
+          },
+          "tech": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tech",
+            "default": []
+          },
+          "impact": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Impact"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Project",
+        "description": "Structured project entry extracted from a candidate resume."
+      },
+      "QuestionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "idx": {
+            "type": "integer",
+            "title": "Idx"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "competency": {
+            "type": "string",
+            "title": "Competency"
+          },
+          "difficulty": {
+            "type": "string",
+            "title": "Difficulty"
+          },
+          "resume_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resume Ref"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "idx",
+          "type",
+          "text",
+          "competency",
+          "difficulty"
+        ],
+        "title": "QuestionOut",
+        "description": "Question object returned to the candidate UI."
+      },
+      "ReadyResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "database": {
+            "type": "string",
+            "title": "Database"
+          },
+          "llm_provider": {
+            "type": "string",
+            "title": "Llm Provider"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "database",
+          "llm_provider"
+        ],
+        "title": "ReadyResponse",
+        "description": "Response payload for /readyz readiness probe."
+      },
+      "ReportDelivery": {
+        "properties": {
+          "avg_wpm": {
+            "type": "number",
+            "title": "Avg Wpm"
+          },
+          "filler_rate": {
+            "type": "number",
+            "title": "Filler Rate"
+          },
+          "long_pauses": {
+            "type": "integer",
+            "title": "Long Pauses"
+          },
+          "hedge_rate": {
+            "type": "number",
+            "title": "Hedge Rate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "avg_wpm",
+          "filler_rate",
+          "long_pauses",
+          "hedge_rate"
+        ],
+        "title": "ReportDelivery",
+        "description": "Aggregated delivery metrics for voice interviews."
+      },
+      "ReportDimensions": {
+        "properties": {
+          "clarity": {
+            "type": "number",
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Clarity"
+          },
+          "depth": {
+            "type": "number",
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Depth"
+          },
+          "relevance": {
+            "type": "number",
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Relevance"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clarity",
+          "depth",
+          "relevance"
+        ],
+        "title": "ReportDimensions",
+        "description": "Mean dimension ratings across answered questions (1..5 scale)."
+      },
+      "ReportMeta": {
+        "properties": {
+          "judge_model": {
+            "type": "string",
+            "title": "Judge Model"
+          },
+          "prompt_version": {
+            "type": "string",
+            "title": "Prompt Version"
+          },
+          "judge_runs": {
+            "type": "integer",
+            "title": "Judge Runs"
+          },
+          "coach_prompt_version": {
+            "type": "string",
+            "title": "Coach Prompt Version",
+            "default": "coach-v1"
+          }
+        },
+        "type": "object",
+        "required": [
+          "judge_model",
+          "prompt_version",
+          "judge_runs"
+        ],
+        "title": "ReportMeta",
+        "description": "Model, rubric prompt, and repeat-run provenance metadata."
+      },
+      "ReportOverall": {
+        "properties": {
+          "role_fit_score": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Role Fit Score"
+          },
+          "band": {
+            "type": "string",
+            "title": "Band"
+          },
+          "interview_score": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Interview Score"
+          },
+          "skill_coverage": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Skill Coverage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role_fit_score",
+          "band",
+          "interview_score",
+          "skill_coverage"
+        ],
+        "title": "ReportOverall",
+        "description": "Top-level interview and role-fit summary scores."
+      },
+      "ReportPayload": {
+        "properties": {
+          "interview_id": {
+            "type": "string",
+            "title": "Interview Id"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "role_title": {
+            "type": "string",
+            "title": "Role Title"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "overall": {
+            "$ref": "#/components/schemas/ReportOverall"
+          },
+          "dimensions": {
+            "$ref": "#/components/schemas/ReportDimensions"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/ReportQuestionBlock"
+            },
+            "type": "array",
+            "title": "Questions"
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "skills": {
+            "$ref": "#/components/schemas/ReportSkills"
+          },
+          "strengths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strengths"
+          },
+          "gaps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gaps"
+          },
+          "action_plan": {
+            "items": {
+              "$ref": "#/components/schemas/ActionItem"
+            },
+            "type": "array",
+            "title": "Action Plan"
+          },
+          "disclaimer": {
+            "type": "string",
+            "title": "Disclaimer",
+            "default": "Practice feedback only. Not a hiring decision."
+          },
+          "confidence_note": {
+            "type": "string",
+            "title": "Confidence Note",
+            "default": "Delivery confidence is a deterministic proxy derived from speaking pace, pauses, fillers, and hedges."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ReportMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "interview_id",
+          "role",
+          "role_title",
+          "level",
+          "generated_at",
+          "mode",
+          "overall",
+          "dimensions",
+          "questions",
+          "skills",
+          "strengths",
+          "gaps",
+          "action_plan",
+          "meta"
+        ],
+        "title": "ReportPayload",
+        "description": "Complete JSON evaluation report returned by GET /api/v1/interviews/{id}/report."
+      },
+      "ReportPendingResponse": {
+        "properties": {
+          "interview_id": {
+            "type": "string",
+            "title": "Interview Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Report generation is still in progress. Poll again shortly."
+          }
+        },
+        "type": "object",
+        "required": [
+          "interview_id",
+          "status"
+        ],
+        "title": "ReportPendingResponse",
+        "description": "HTTP 202 response while background scoring and report generation finish."
+      },
+      "ReportQuestionBlock": {
+        "properties": {
+          "idx": {
+            "type": "integer",
+            "title": "Idx"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "competency": {
+            "type": "string",
+            "title": "Competency"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "answer_excerpt": {
+            "type": "string",
+            "title": "Answer Excerpt"
+          },
+          "scores": {
+            "$ref": "#/components/schemas/ReportQuestionScores"
+          },
+          "evidence": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Evidence",
+            "default": {}
+          },
+          "strengths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strengths",
+            "default": []
+          },
+          "weaknesses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Weaknesses",
+            "default": []
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Flags",
+            "default": []
+          },
+          "better_answer_outline": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Better Answer Outline",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "idx",
+          "type",
+          "competency",
+          "question",
+          "answer_excerpt",
+          "scores"
+        ],
+        "title": "ReportQuestionBlock",
+        "description": "Single evaluated question breakdown in the report."
+      },
+      "ReportQuestionScores": {
+        "properties": {
+          "clarity": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Clarity"
+          },
+          "depth": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Depth"
+          },
+          "relevance": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Relevance"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clarity",
+          "depth",
+          "relevance"
+        ],
+        "title": "ReportQuestionScores",
+        "description": "Per-question dimension scores (1..5)."
+      },
+      "ReportSkills": {
+        "properties": {
+          "matched": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Matched",
+            "default": []
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "ReportSkills",
+        "description": "Matched vs missing role required skills derived from ResumeProfile."
+      },
+      "ResumeDetailResponse": {
+        "properties": {
+          "resume_id": {
+            "type": "string",
+            "title": "Resume Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ResumeProfile"
+          },
+          "parse_confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Parse Confidence",
+            "default": 0.0
+          },
+          "low_confidence_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low Confidence Warning"
+          }
+        },
+        "type": "object",
+        "required": [
+          "resume_id",
+          "filename",
+          "profile"
+        ],
+        "title": "ResumeDetailResponse",
+        "description": "API response returned after uploading or fetching a parsed resume."
+      },
+      "ResumeProfile": {
+        "properties": {
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "headline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headline"
+          },
+          "years_experience": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Years Experience"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills",
+            "default": []
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            },
+            "type": "array",
+            "title": "Projects",
+            "default": []
+          },
+          "experience": {
+            "items": {
+              "$ref": "#/components/schemas/Experience"
+            },
+            "type": "array",
+            "title": "Experience",
+            "default": []
+          },
+          "education": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Education",
+            "default": []
+          },
+          "certifications": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Certifications",
+            "default": []
+          },
+          "parse_confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Parse Confidence",
+            "default": 0.0
+          }
+        },
+        "type": "object",
+        "title": "ResumeProfile",
+        "description": "Canonical structured candidate profile (Appendix A)."
+      },
+      "RoleOption": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "levels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Levels"
+          },
+          "required_skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Required Skills"
+          },
+          "nice_to_have": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Nice To Have"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "levels",
+          "required_skills",
+          "nice_to_have"
+        ],
+        "title": "RoleOption",
+        "description": "Frontend selector option loaded from YAML role profile."
+      },
+      "RolesListResponse": {
+        "properties": {
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleOption"
+            },
+            "type": "array",
+            "title": "Roles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "roles"
+        ],
+        "title": "RolesListResponse",
+        "description": "Available target interview roles."
+      },
+      "TokenResponse": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token"
+          },
+          "token_type": {
+            "type": "string",
+            "title": "Token Type",
+            "default": "bearer"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "is_guest": {
+            "type": "boolean",
+            "title": "Is Guest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_token",
+          "user_id",
+          "is_guest"
+        ],
+        "title": "TokenResponse",
+        "description": "JWT access token returned by all auth endpoints."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

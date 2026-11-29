@@ -515,3 +515,32 @@ Code Effect  :
   - Completed and early-finished interviews automatically refine judge scores and
     build persisted JSON + PDF reports in background tasks, ready via /report
     and /report.pdf endpoints.
+
+[2026-11-29 16:54 +0530] Phase 8 - React + TypeScript Web Frontend and Playwright E2E (Branch: phase-8-web-frontend)
+What Changed :
+  - Added apps/api/app/api/v1/meta.py (GET /api/v1/meta/roles and /meta/privacy),
+    added DELETE /api/v1/auth/account in apps/api/app/api/v1/auth.py, registered
+    meta router in main.py, and exported docs/openapi.json.
+  - Scaffolded Vite + React 18 + TypeScript SPA under apps/web/ with React Query,
+    React Router, Recharts, openapi-fetch, and openapi-typescript generated types
+    in apps/web/src/api/schema.d.ts (zero hand-written API response types).
+  - Implemented all 7 Section 14 pages: Landing/Login/Guest, NewInterview (drag-and-drop
+    upload, progress, editable ResumeProfile, parse_confidence warning, role/level/
+    mode/count/JD config), InterviewRoom (timer, progress bar, SpeechSynthesis read-aloud
+    with accessible captions, MediaRecorder upload + transcript confirmation + STT
+    fallback banner, live feedback only when enabled), Processing (202->200 poll),
+    Report (KPI cards, Recharts RadarChart, skills gap, voice delivery summary,
+    per-question evidence accordion, 7-day action plan, PDF download, Delete),
+    History (session table + Recharts score trend chart), and Settings/Privacy
+    (retention/cloud disclosure + account deletion).
+  - Strict XSS defense: all candidate/LLM/resume text rendered strictly as React text
+    nodes (zero dangerouslySetInnerHTML).
+  - Added apps/web/playwright.config.ts and tests/e2e/interview_flow.spec.ts testing
+    both desktop (1280x800) and mobile (375x812) flows against MockProvider.
+Why Changed  :
+  Provide a responsive, accessible, OpenAPI-typed web client covering the full
+  end-to-end interview lifecycle on desktop and mobile browsers (Phase 8).
+Code Effect  :
+  - Backend now exposes /api/v1/meta/roles, /api/v1/meta/privacy, and
+    DELETE /api/v1/auth/account; frontend build and Playwright desktop + mobile
+    E2E pass against live MockProvider API.
