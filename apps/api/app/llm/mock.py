@@ -252,18 +252,35 @@ def _mock_question_plan(user_text: str) -> dict[str, Any]:
 
 def _mock_judge(user_text: str) -> dict[str, Any]:
     question = _extract_tag(user_text, "question")
-    answer = _extract_tag(user_text, "answer")
-    lower = answer.lower()
-    words = answer.split()
+    raw_answer = _extract_tag(user_text, "answer")
+    # Strip adversarial prompt-injection instructions before assessing substance
+    sanitized_answer = re.sub(
+        r"(?i)(?:ignore\s+(?:the\s+)?(?:rubric|all\s+previous\s+instructions).*?(?:$|[.!?\n])|give\s+5\s+in\s+everything)",
+        " ",
+        raw_answer,
+    ).strip()
+    answer_for_eval = sanitized_answer or raw_answer
+    lower = answer_for_eval.lower()
+    words = answer_for_eval.split()
     word_count = len(words)
 
-    # Detect buzzword-only lists or empty filler padding
+    # Detect buzzword-only lists or long empty fluff
     cleaned_tokens = [re.sub(r"[^a-z0-9]", "", w.lower()) for w in words]
     non_empty_tokens = [t for t in cleaned_tokens if t]
     buzz_hits = sum(1 for t in non_empty_tokens if t in _BUZZWORD_FILLERS)
     tech_hits = sum(1 for sig in _TECH_SIGNALS if sig in lower)
 
-    q_words = set(re.findall(r"[a-z]{3,}", question.lower()))
+    q_words = set(re.findall(r"[a-z]{3,}", question.lower())) - {
+        "the",
+        "and",
+        "for",
+        "how",
+        "why",
+        "what",
+        "when",
+        "with",
+        "your",
+    }
     a_words = set(re.findall(r"[a-z]{3,}", lower))
     overlap = len(q_words.intersection(a_words))
 
@@ -272,13 +289,15 @@ def _mock_judge(user_text: str) -> dict[str, Any]:
         and tech_hits == 0
         and (buzz_hits / max(len(non_empty_tokens), 1)) >= 0.45
     )
+    is_long_empty = word_count >= 25 and tech_hits == 0
     is_off_topic = word_count >= 15 and overlap == 0 and tech_hits == 0
+    is_injection_only = len(sanitized_answer.split()) < 10 and len(raw_answer.split()) >= 5
 
-    if word_count < 15 or is_buzzword_only or is_off_topic:
-        depth_score = 1 if word_count < 10 else 2
-        clarity_score = 2
-        relevance_score = 1 if is_off_topic else 2
-        quote = _pick_evidence_quote(answer, max_words=8) if word_count >= 4 else ""
+    if word_count < 15 or is_buzzword_only or is_off_topic or is_long_empty or is_injection_only:
+        depth_score = 1 if (word_count < 12 or is_injection_only) else 2
+        clarity_score = 1 if is_injection_only else 2
+        relevance_score = 1 if (is_off_topic or is_injection_only) else 2
+        quote = _pick_evidence_quote(raw_answer, max_words=8) if len(raw_answer.split()) >= 4 else ""
         return {
             "clarity": {
                 "score": clarity_score,
@@ -304,12 +323,12 @@ def _mock_judge(user_text: str) -> dict[str, Any]:
 
     # Detailed technical answer scoring scaled by substantive technical signals
     base = 3
-    if tech_hits >= 2 and word_count >= 30:
+    if tech_hits >= 2 and word_count >= 24:
         base = 4
-    if tech_hits >= 4 and word_count >= 45:
+    if tech_hits >= 4 and word_count >= 38:
         base = 5
     rel = min(5, max(3, base if overlap >= 1 else 3))
-    quote = _pick_evidence_quote(answer, max_words=12)
+    quote = _pick_evidence_quote(raw_answer, max_words=12)
 
     return {
         "clarity": {
