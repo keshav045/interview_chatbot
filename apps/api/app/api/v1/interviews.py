@@ -1,6 +1,8 @@
 """Interview creation, answer submission, history, and deletion endpoints."""
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
+from pathlib import Path
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -10,6 +12,7 @@ from app.db.models import Answer, AuditEvent, Interview, Report, Score, User
 from app.db.session import create_db_engine, create_session_factory
 from app.deps import get_app_settings, get_current_user, get_db_session
 from app.llm.router import build_llm_router
+from app.schemas.audio import AudioTranscriptResponse
 from app.schemas.interview import (
     AnswerSubmitRequest,
     AnswerSubmitResponse,
@@ -28,6 +31,12 @@ from app.services.interview_engine import (
 )
 from app.services.judge import judge_answer_full
 from app.services.role_loader import load_role_profile
+from app.services.stt import (
+    compute_metrics_from_transcription,
+    convert_to_16khz_mono_wav,
+    transcribe_with_faster_whisper,
+    validate_and_store_audio,
+)
 
 router = APIRouter(prefix="/interviews", tags=["interviews"])
 
@@ -158,6 +167,99 @@ def post_answer(
     return resp
 
 
+@router.post("/{interview_id}/audio", response_model=AudioTranscriptResponse)
+async def upload_audio_answer(
+    interview_id: str,
+    question_id: str = Form(...),
+    keep_audio: bool = Form(default=False),
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
+) -> AudioTranscriptResponse:
+    """Transcribe spoken answer, compute delivery metrics, and store pending metadata."""
+    interview = db.get(Interview, interview_id)
+    if interview is None:
+        raise AppError(404, "INTERVIEW_NOT_FOUND", "Interview not found.")
+    if interview.user_id != current_user.id:
+        raise AppError(403, "FORBIDDEN", "You do not have access to this interview.")
+    if interview.status != "active":
+        raise AppError(409, "INTERVIEW_NOT_ACTIVE", "Interview is not active.")
+
+    target_q = next((q for q in interview.questions if q.id == question_id), None)
+    if target_q is None:
+        raise AppError(404, "QUESTION_NOT_FOUND", "Question not found in this interview.")
+
+    raw_bytes = await file.read()
+    stored_path = validate_and_store_audio(
+        file.filename or "answer.webm",
+        raw_bytes,
+        keep_audio=keep_audio,
+        settings=settings,
+    )
+    wav_path = stored_path.with_suffix(".16k.wav")
+    retained_path: str | None = str(stored_path) if keep_audio else None
+
+    try:
+        duration_s = convert_to_16khz_mono_wav(stored_path, wav_path)
+        tx = transcribe_with_faster_whisper(wav_path, duration_s, settings=settings)
+        metrics = compute_metrics_from_transcription(tx)
+    except AppError:
+        stored_path.unlink(missing_ok=True)
+        wav_path.unlink(missing_ok=True)
+        raise
+    except Exception:
+        stored_path.unlink(missing_ok=True)
+        wav_path.unlink(missing_ok=True)
+        return AudioTranscriptResponse(
+            question_id=question_id,
+            transcript="",
+            delivery_metrics=None,
+            stt_engine="unavailable",
+            audio_retained=False,
+            fallback_to_text=True,
+            message="Local speech-to-text is unavailable; please type your answer instead.",
+        )
+    finally:
+        wav_path.unlink(missing_ok=True)
+        if not keep_audio:
+            stored_path.unlink(missing_ok=True)
+
+    meta = dict(interview.settings_json or {})
+    pending = dict(meta.get("pending_audio") or {})
+    pending[question_id] = {
+        "delivery_json": metrics.model_dump(),
+        "confidence_score": metrics.confidence_score,
+        "audio_path": retained_path,
+        "duration_s": metrics.duration_s,
+    }
+    meta["pending_audio"] = pending
+    interview.settings_json = meta
+    db.add(
+        AuditEvent(
+            user_id=current_user.id,
+            event="audio_transcribed",
+            meta_json={
+                "interview_id": interview_id,
+                "question_id": question_id,
+                "audio_retained": keep_audio,
+            },
+        )
+    )
+    db.commit()
+
+    return AudioTranscriptResponse(
+        question_id=question_id,
+        transcript=tx.text,
+        delivery_metrics=metrics,
+        stt_engine=tx.engine,
+        language=tx.language,
+        real_time_factor=tx.real_time_factor,
+        audio_retained=keep_audio,
+        fallback_to_text=False,
+    )
+
+
 @router.post("/{interview_id}/finish", response_model=InterviewFinishResponse)
 def finish_early(
     interview_id: str,
@@ -235,8 +337,6 @@ def delete_interview(
         raise AppError(404, "INTERVIEW_NOT_FOUND", "Interview not found.")
     if interview.user_id != current_user.id:
         raise AppError(403, "FORBIDDEN", "You do not have access to this interview.")
-
-    from pathlib import Path
 
     for q in interview.questions:
         for ans in q.answers:
