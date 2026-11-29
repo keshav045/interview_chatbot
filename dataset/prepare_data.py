@@ -5,6 +5,7 @@ Adheres strictly to Phase 1 of CodeMentor AI specification.
 
 import os
 import shutil
+
 import pandas as pd
 from sklearn.model_selection import GroupShuffleSplit
 
@@ -75,7 +76,7 @@ def clean_and_split():
     # Mirror test set to evaluation/test_dataset.jsonl
     shutil.copyfile(TEST_FILE, EVAL_TEST_FILE)
 
-    print(f"Dataset successfully split and saved:")
+    print("Dataset successfully split and saved:")
     print(f"  Train: {len(train)} records -> {TRAIN_FILE}")
     print(f"  Val:   {len(val)} records -> {VAL_FILE}")
     print(f"  Test:  {len(test)} records -> {TEST_FILE} (and mirrored to {EVAL_TEST_FILE})")

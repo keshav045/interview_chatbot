@@ -4,11 +4,14 @@ Powered by Fine-Tuned LoRA and QLoRA Adapters on Qwen2.5-0.5B-Instruct.
 """
 
 import os
-import json
 import time
-import requests
+
 import pandas as pd
+import requests
 import streamlit as st
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # Configure Streamlit page
 st.set_page_config(
@@ -19,6 +22,7 @@ st.set_page_config(
 )
 
 API_URL = os.getenv("API_URL", "http://localhost:8000")
+PUBLIC_API_URL = os.getenv("PUBLIC_API_URL", "http://localhost:8000")
 
 # Custom CSS styling for interview experience
 st.markdown("""
@@ -466,7 +470,7 @@ elif nav_mode == " LiveKit 1:1 Voice Interview Room":
                         document.getElementById('statusText').innerText = " AI Interviewer is thinking (LoRA model)...";
 
                         try {{
-                            const response = await fetch('{API_URL}/chat', {{
+                            const response = await fetch('{PUBLIC_API_URL}/chat', {{
                                 method: 'POST',
                                 headers: {{ 'Content-Type': 'application/json' }},
                                 body: JSON.stringify({{
@@ -707,7 +711,7 @@ elif nav_mode == "️ Model Comparison (Base vs Fine-Tuned)":
                     if resp.status_code == 200:
                         results = resp.json().get("results", [])
                         cols = st.columns(len(results))
-                        for col, item in zip(cols, results):
+                        for col, item in zip(cols, results, strict=False):
                             with col:
                                 m_name = item["model"].upper()
                                 st.markdown(f"### {m_name}")

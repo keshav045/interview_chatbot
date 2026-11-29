@@ -3,11 +3,11 @@ Safe execution sandbox for model-generated code adhering to Phase 6 specificatio
 Tests generated solutions against plain-assert unit test suites inside an isolated Docker container.
 """
 
-import subprocess
-import tempfile
-import pathlib
-import sys
 import logging
+import pathlib
+import subprocess
+import sys
+import tempfile
 
 logger = logging.getLogger("code_executor")
 
@@ -70,7 +70,6 @@ def run_tests_fallback(generated_code: str, test_code: str) -> bool:
     """
     with tempfile.TemporaryDirectory() as d:
         host_dir = pathlib.Path(d).resolve()
-        solution_path = host_dir / "solution.py"
         test_path = host_dir / "test_solution.py"
 
         # Prepend import of solution into test code if not present

@@ -2,8 +2,8 @@
 Automated unit tests for CodeMentor AI Backend and Evaluation components.
 """
 
-import pytest
 from fastapi.testclient import TestClient
+
 from backend.main import app
 from evaluation.code_executor import run_tests
 

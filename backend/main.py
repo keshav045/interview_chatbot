@@ -10,23 +10,27 @@ Implements Phase 7 API endpoints:
 """
 
 import os
-import time
 import threading
-import pandas as pd
-from typing import List, Dict, Any
+import time
 from contextlib import asynccontextmanager
+from typing import Any
 
+import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.schemas import (
-    ChatReq, ChatRes,
-    CompareReq, CompareRes, CompareItem,
-    HealthRes,
-    InterviewTurnReq, InterviewTurnRes,
-    MetricRow
-)
 from backend.model_loader import get_model_manager
+from backend.schemas import (
+    ChatReq,
+    ChatRes,
+    CompareItem,
+    CompareReq,
+    CompareRes,
+    HealthRes,
+    InterviewTurnReq,
+    InterviewTurnRes,
+)
+from backend.settings import get_settings
 
 try:
     from livekit.api import AccessToken, VideoGrants
@@ -36,11 +40,13 @@ except ImportError:
 
 # Concurrency lock around generation as mandated in PDF specification
 gen_lock = threading.Lock()
+settings = get_settings()
 manager = get_model_manager()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: Initialize model manager
+    # Startup: Validate runtime config and initialize model manager
+    get_settings().validate_runtime()
     print("Starting CodeMentor AI API Server...")
     manager.initialize()
     yield
@@ -53,10 +59,10 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# Enable CORS for Streamlit / external UI integration
+# Enable CORS from configured allow-list (defaults to Vite dev origin in dev)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -86,9 +92,10 @@ def get_livekit_token(room: str = "interview-room", identity: str = "candidate_1
     """
     if not LIVEKIT_AVAILABLE:
         raise HTTPException(status_code=500, detail="livekit-api package not installed")
-    api_key = os.getenv("LIVEKIT_API_KEY", "devkey")
-    api_secret = os.getenv("LIVEKIT_API_SECRET", "secret")
-    livekit_url = os.getenv("LIVEKIT_URL", "ws://127.0.0.1:7880")
+    try:
+        api_key, api_secret, livekit_url = get_settings().resolve_livekit_credentials()
+    except ValueError as err:
+        raise HTTPException(status_code=500, detail=str(err)) from err
 
     token = AccessToken(api_key, api_secret)
     token.with_grants(VideoGrants(room_join=True, room=room))
@@ -103,7 +110,7 @@ def get_livekit_token(room: str = "interview-room", identity: str = "candidate_1
     }
 
 @app.post("/v1/chat/completions")
-def openai_chat_completions(req: Dict[str, Any]):
+def openai_chat_completions(req: dict[str, Any]):
     """
     OpenAI-compatible chat completions endpoint.
     Allows LiveKit Agents and standard LLM clients to query the fine-tuned LoRA model directly.
@@ -158,7 +165,7 @@ def chat(req: ChatReq):
                 temperature=req.temperature
             )
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Generation failed: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Generation failed: {str(e)}") from e
 
     latency = round((time.time() - t0) * 1000)
     return ChatRes(
@@ -198,7 +205,7 @@ def get_metrics():
             "rows": df.to_dict(orient="records")
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error reading metrics: {e}")
+        raise HTTPException(status_code=500, detail=f"Error reading metrics: {e}") from e
 
 # Preloaded interview question bank from dataset
 QUESTION_BANK = {}
@@ -309,7 +316,10 @@ def interview_turn(req: InterviewTurnReq):
             f"**Candidate Strengths:** {', '.join(strengths) if strengths else 'Addresses the core topic directly.'}",
         ]
         if improvements:
-            feedback_parts.append(f"**Areas to Elevate to Senior Standard:**\n" + "\n".join(f"- {imp}" for imp in improvements))
+            feedback_parts.append(
+                "**Areas to Elevate to Senior Standard:**\n"
+                + "\n".join(f"- {imp}" for imp in improvements)
+            )
         else:
             feedback_parts.append("**Areas to Elevate:** Excellent senior-level response covering both theoretical depth and practical constraints.")
 
@@ -339,5 +349,11 @@ def interview_turn(req: InterviewTurnReq):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("backend.main:app", host="0.0.0.0", port=8000, reload=True)
+    cfg = get_settings()
+    uvicorn.run(
+        "backend.main:app",
+        host=cfg.api_host,
+        port=cfg.api_port,
+        reload=not cfg.is_prod,
+    )
 
