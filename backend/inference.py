@@ -3,8 +3,7 @@ Inference generation module for CodeMentor AI.
 Handles chat templating, tokenization, greedy/sampling generation, and fallback logic.
 """
 
-import time
-from typing import Optional, Any
+from typing import Any, Optional
 
 SYSTEM_PROMPT = "You are a clear and accurate coding interview assistant. Always answer strictly in English using professional technical terminology."
 
@@ -81,13 +80,6 @@ def simulated_response(variant: str, question: Optional[str] = None, messages: O
                 break
     question = question or "Explain Python coding best practices."
     q_lower = question.lower()
-    
-    style_intros = {
-        "base": "The touched question can be explained as follows:\n\n",
-        "lora": "Definition:\n",
-        "qlora": "Definition:\n",
-        "full": "Definition:\n"
-    }
 
     if "decorator" in q_lower:
         if variant == "base":

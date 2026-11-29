@@ -9,8 +9,10 @@ services:
     ports:
       - "8000:8000"
     environment:
+      - ENV=dev
       - API_HOST=0.0.0.0
       - API_PORT=8000
+      - CORS_ORIGINS=http://localhost:8501,http://localhost:5173
       - DEVICE=cpu
     volumes:
       - ./results:/app/results
@@ -26,6 +28,7 @@ services:
       - "8501:8501"
     environment:
       - API_URL=http://backend:8000
+      - PUBLIC_API_URL=http://localhost:8000
     depends_on:
       - backend
     restart: unless-stopped
