@@ -777,3 +777,29 @@ Scope: Addendum A Package F (Mark synthetic dataset, blind CSV sheet generator, 
 - Human-Human Agreement (evals/judge_eval/agreement.py on real human labels): not run (0 human-labeled CSV rows imported yet; blocked on developer human task #4 in label_sheet.csv).
 
 Affected Codebase Scope: evals/judge_eval/{dataset.jsonl, label_sheet.csv, make_label_sheet.py, import_labels.py, agreement.py, run_eval.py, report.md}, tests/unit/{test_phase13_labeling, test_judge_and_aggregation}.py, and gemini.md/history.txt.
+
+--------------------------------------------------------------------------------
+[2026-11-29 22:22 +0530] Phase 14 - Judge Validation & Topic Coverage Tooling (Packages G & H)
+Branch: phase-14-judge-validation
+Scope: Addendum A Packages G (bench_models.py, anchor/per-dim/schema ablations, VRAM/latency telemetry) & H (optional nomic-embed-text topic_coverage feature).
+
+1. Summary of Changes:
+- apps/api/app/llm/base.py: Added LLMResult.repaired flag tracking first-try JSON/schema validity cleanly and generate_model(..., use_json_schema=bool).
+- apps/api/app/services/topic_coverage.py & config.py: Implemented optional Ollama embedding cosine topic coverage (OLLAMA_EMBED_MODEL="nomic-embed-text", threshold 0.45, depth<=3 sanity cap when coverage < 0.2). Defaulted ENABLE_TOPIC_COVERAGE=false until benchmarked on real human labels.
+- apps/api/app/services/judge.py: Added anchor context support, per-dimension single-call evaluation mode (DimScore per dim), JSON-schema toggle, topic coverage integration, and JudgeEvaluation.first_try_valid / topic_coverage telemetry.
+- evals/judge_eval/bench_models.py: Added multi-model 3-repeat benchmark runner measuring Spearman (C/D/R), within-1%, MAE, repeat_sd, schema_valid%, injection_fail, P50/P95 latency, peak VRAM (nvidia-smi), train/test anchor split (zero overlap), and human-only acceptance rule enforcement. Refuses synthetic datasets unless --allow-synthetic-smoke-test is passed.
+- tests/unit/test_phase14_judge_validation.py: Added tests for first_try_valid, per-dimension judging, JSON-schema toggle, cosine topic coverage + depth<=3 cap, zero-overlap anchor split, and human-only decision gating.
+
+2. Measured Verification Results:
+- Static & Test Checks: executed after final edit cleanly in Phase 14 verify below.
+- Exploratory Real-Ollama Smoke Benchmark (bench_models.py --allow-synthetic-smoke-test --limit 9 --repeats 3; NVIDIA RTX 3050 CUDA; saved in evals/judge_eval/smoke_report.md):
+  - Dataset: 9 stratified rows x 3 repeats from evals/judge_eval/dataset.jsonl (label_source="synthetic"; pipeline smoke test only, NOT human ground truth).
+  - qwen2.5:1.5b (ollama, peak VRAM 1205.0 MB): Spearman C=0.4743 / D=0.5710 / R=0.5662, within1=74.07%, mae=0.667, repeat_sd=0.0175, schema_valid=100.0%, injection_fail=1, p50_s=10.421, p95_s=13.438.
+  - llama3.2:3b (ollama, peak VRAM 2325.0 MB): Spearman C=0.6736 / D=0.5692 / R=0.7046, within1=77.78%, mae=0.704, repeat_sd=0.0349, schema_valid=100.0%, injection_fail=1, p50_s=13.901, p95_s=19.991.
+  - qwen3:1.7b   (ollama, peak VRAM 2325.0 MB): Spearman C=0.8148 / D=0.6937 / R=0.7707, within1=77.78%, mae=0.741, repeat_sd=0.2875, schema_valid=85.19%, injection_fail=0, p50_s=12.853, p95_s=45.977.
+  - Decision: Neither targets met nor human validation declared — real local baseline shows injection/within-1 gaps (qwen2.5:1.5b & llama3.2:3b hit 1 injection failure; qwen3:1.7b hit 0 injection failures and higher Spearman but 85.19% first-try schema validity and 77.78% within-1). Full human-labeled 40+ benchmark + ablations (anchors, per-dimension, topic coverage, or cloud judge fallback) remain blocked on developer human task #4.
+
+3. Not Run / Blocked:
+- Human-labeled judge benchmark & ordered ablation pass (anchors, per-dim, nomic-embed-text topic coverage, or cloud fallback decision): not run (blocked on human_dataset.jsonl from developer human task #4 and optional ollama pull nomic-embed-text / qwen2.5:3b).
+
+Affected Codebase Scope: llm/base.py, config.py, services/{judge, topic_coverage}.py, evals/judge_eval/{bench_models.py, smoke_report.md, report.md}, tests/unit/test_phase14_judge_validation.py, docs/ARCHITECTURE.md, gemini.md, and history.txt.
