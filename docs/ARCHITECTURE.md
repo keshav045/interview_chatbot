@@ -1,4 +1,4 @@
-# InterviewX Architecture (Phase 8 Web Frontend)
+# InterviewX Architecture (Phase 9 Security & Operations)
 
 **InterviewX** is a resume-based AI technical interview and evaluation platform.
 
@@ -10,16 +10,17 @@ interview_chatbot/
     alembic.ini            # Alembic migration config
     migrations/            # SQLAlchemy migrations
     app/
-      main.py              # FastAPI app factory & startup checks
+      main.py              # FastAPI app factory, rate-limit middleware & startup checks
       config.py              # pydantic-settings BaseSettings & prod guardrails
       deps.py              # Settings, DB session, and JWT Bearer dependencies
       security.py          # Argon2 + PyJWT helpers
       api/v1/              # auth, resumes, interviews, reports, meta, health
-      core/                # structlog JSON logging, error envelope, request_id middleware
+      core/                # structlog JSON logging, error envelope, request_id & security headers,
+                           # slowapi rate limiting, optional Sentry & Langfuse hooks
       db/                  # SQLAlchemy 2 base, session/engine, 8 ORM tables
       services/            # code_executor, resume_parser/extractor, role_loader,
                            # question_planner, interview_engine, judge, delivery_metrics,
-                           # aggregator, stt, tts, report_builder, pdf_report
+                           # aggregator, stt, tts, report_builder, pdf_report, retention
       llm/                 # LLMProvider protocol, Mock/Ollama/OpenAICompat, LLMRouter
       prompts/             # Versioned prompt markdown templates
       data/                # scoring_config.yaml + roles/*.yaml + question_bank.yaml
@@ -32,13 +33,21 @@ interview_chatbot/
   apps/demo/               # Frozen legacy Streamlit demo
   docs/
     openapi.json           # Exported FastAPI OpenAPI schema driving TS client generation
+    SECURITY_CHECKLIST.md  # Section 15 security, privacy, ethics, and audit log
   evals/
     resume_eval/           # 10-resume extraction corpus and recall runner
     judge_eval/            # 45-pair dual-human calibration dataset, run_eval.py, report.md
     voice_eval/            # 5-recording speech benchmark measuring CPU RTF
   research/                # Archived CodeMentor AI research artifacts
-  tests/                   # unit/, integration/, e2e/ (Playwright)
+  tests/                   # unit/, integration/, security/, e2e/ (Playwright)
 ```
+
+## Security & Operations (Phase 9)
+
+- **Rate Limiting (`core/rate_limit.py`)**: Enforced per authenticated `user_id` or fallback client `ip` via `slowapi` (`60/minute` default, `10/minute` uploads, `20/minute` LLM and auth endpoints), returning HTTP `429 RATE_LIMITED`. Guest accounts additionally enforce a `GUEST_DAILY_INTERVIEW_CAP=5` daily ceiling in `services/interview_engine.py`.
+- **Security Headers (`core/middleware.py`)**: Stamps `X-Request-ID`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `Permissions-Policy`, API `Content-Security-Policy`, and `Strict-Transport-Security` (when `ENV=prod`).
+- **Retention & Deletion (`services/retention.py`, `DELETE /api/v1/auth/account`)**: Nightly purge (`python -m app.services.retention`) removes expired resumes (`delete_after <= now`), expired interviews/PDFs/audio artifacts, and expired guest rows. Production Postgres backups use daily `pg_dump` or provider snapshots.
+- **Optional Observability (`core/observability.py`)**: Activates Sentry (with PII/header scrubber) when `SENTRY_DSN` is set, and metadata-only Langfuse LLM telemetry when `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are configured.
 
 ## Runtime Architecture (Phases 1-7)
 
