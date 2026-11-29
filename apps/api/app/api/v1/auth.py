@@ -1,6 +1,7 @@
 """Authentication endpoints: register, login, and short-lived guest mode."""
 
 import uuid
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.core.errors import AppError
 from app.db.models import AuditEvent, User
-from app.deps import get_app_settings, get_db_session
+from app.deps import get_app_settings, get_current_user, get_db_session
 from app.security import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -30,6 +31,14 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     user_id: str
     is_guest: bool
+
+
+class DeleteAccountResponse(BaseModel):
+    """Confirmation payload after full candidate account & artifact deletion."""
+
+    deleted: bool
+    user_id: str
+    deleted_files: int
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
@@ -97,3 +106,36 @@ def create_guest_session(
 
     token = create_access_token(user.id, is_guest=True, settings=settings)
     return TokenResponse(access_token=token, user_id=user.id, is_guest=True)
+
+
+@router.delete("/account", response_model=DeleteAccountResponse)
+def delete_account(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> DeleteAccountResponse:
+    """Delete the current user, uploaded resumes, audio recordings, reports, and history."""
+    deleted_files = 0
+    for resume in current_user.resumes:
+        if resume.file_path:
+            p = Path(resume.file_path)
+            if p.exists():
+                p.unlink(missing_ok=True)
+                deleted_files += 1
+    for interview in current_user.interviews:
+        for question in interview.questions:
+            for answer in question.answers:
+                if answer.audio_path:
+                    p = Path(answer.audio_path)
+                    if p.exists():
+                        p.unlink(missing_ok=True)
+                        deleted_files += 1
+        if interview.report and interview.report.pdf_path:
+            p = Path(interview.report.pdf_path)
+            if p.exists():
+                p.unlink(missing_ok=True)
+                deleted_files += 1
+
+    uid = current_user.id
+    db.delete(current_user)
+    db.commit()
+    return DeleteAccountResponse(deleted=True, user_id=uid, deleted_files=deleted_files)
