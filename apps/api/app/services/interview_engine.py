@@ -462,7 +462,7 @@ def submit_answer(
         state_meta["total_followups"] = total_followups
         state_meta["num_questions"] = total_questions
         interview.settings_json = state_meta
-        interview.status = "done"
+        interview.status = "scoring"
         interview.ended_at = datetime.now(timezone.utc)
         done = True
         asked_count = total_questions
@@ -535,7 +535,7 @@ def finish_interview(db: Session, *, interview_id: str, user_id: str) -> Intervi
         raise AppError(403, "FORBIDDEN", "You do not have access to this interview.")
 
     if interview.status not in ("done", "scoring"):
-        interview.status = "done"
+        interview.status = "scoring"
         interview.ended_at = datetime.now(timezone.utc)
         db.add(
             AuditEvent(

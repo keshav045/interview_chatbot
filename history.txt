@@ -485,3 +485,33 @@ Why Changed  :
 Code Effect  :
   - Audio uploads return transcript + delivery metrics + fallback_to_text flag.
   - Corrected transcripts submitted to /answers preserve original audio metrics.
+
+
+[2026-11-29 16:19 +0530] Phase 7 - Report generation and PDF export (Branch: phase-7-reports)
+What Changed :
+  - Added and pinned matplotlib==3.11.2 in requirements/base.txt for headless
+    Agg radar chart rendering.
+  - Created apps/api/app/schemas/report.py (ReportPayload, ReportOverall,
+    ReportDimensions, ReportQuestionBlock, ReportDelivery, ReportSkills,
+    ActionItem, CoachOutput, ReportMeta, ReportPendingResponse).
+  - Implemented apps/api/app/services/pdf_report.py (ReportLab multi-page PDF
+    layout covering executive summary + 4-dimension radar chart, skills + voice
+    delivery summary, per-question evidence blocks with XML escaping, and 7-day
+    action plan + disclaimer + provenance).
+  - Implemented apps/api/app/services/report_builder.py (idempotent report
+    persistence, coach-v1 generation, strict validate_coach_output rejecting
+    generic/unlinked advice with 1 retry + deterministic fallback).
+  - Updated services/interview_engine.py ("scoring" transition on completion),
+    api/v1/interviews.py (background report generation after multi-run judging),
+    and api/v1/reports.py (GET /interviews/{id}/report & /report.pdf with 202
+    pending state, 409 pre-finish check, and owner 403 guards).
+  - Added tests/unit/test_reports.py verifying JSON schema, multi-page PDF text
+    and <30s generation, coach generic-advice rejection, 202/403/409, and
+    idempotency.
+Why Changed  :
+  Deliver evidence-grounded, coach-linked JSON and multi-page PDF evaluation
+  reports for finished interviews (Phase 7).
+Code Effect  :
+  - Completed and early-finished interviews automatically refine judge scores and
+    build persisted JSON + PDF reports in background tasks, ready via /report
+    and /report.pdf endpoints.
