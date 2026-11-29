@@ -405,6 +405,8 @@ def _mock_coach(user_text: str) -> dict[str, Any]:
 class MockProvider:
     """Deterministic hash-backed provider for offline development, CI, and tests."""
 
+    provider_name = "mock"
+
     def __init__(self, model_name: str = "mock-deterministic-v1") -> None:
         self.model_name = model_name
 
@@ -415,7 +417,7 @@ class MockProvider:
         json_schema: dict[str, Any] | None = None,
         temperature: float = 0.0,
         max_tokens: int = 800,
-        timeout_s: float = 30.0,
+        timeout_s: float | None = 30.0,
     ) -> LLMResult:
         """Return deterministic text or schema-aligned JSON derived from prompt content."""
         del temperature, max_tokens, timeout_s
@@ -442,6 +444,7 @@ class MockProvider:
         return LLMResult(
             text=text,
             model=self.model_name,
+            provider="mock",
             usage={
                 "prompt_tokens": prompt_words,
                 "completion_tokens": completion_words,

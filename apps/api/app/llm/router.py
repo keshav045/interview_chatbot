@@ -1,4 +1,4 @@
-"""LLM router with tenacity backoff, circuit breaker, fallback, and local privacy gate."""
+"""LLM router with role splits, timeouts, circuit breaker, local host guard, and strict fallback rules."""
 
 import time
 from collections.abc import Callable
@@ -6,7 +6,7 @@ from typing import Any
 
 from tenacity import Retrying, retry_if_exception_type, stop_after_attempt, wait_exponential
 
-from app.config import Settings, get_settings, is_localhost_url
+from app.config import Settings, get_settings, is_allowed_local_llm_url
 from app.core.logging import get_logger
 from app.core.observability import emit_llm_observability_span
 from app.llm.base import (
@@ -14,6 +14,7 @@ from app.llm.base import (
     LLMProvider,
     LLMResult,
     LLMRetryableError,
+    LLMUnavailableError,
     PrivacyViolationError,
 )
 from app.llm.mock import MockProvider
@@ -59,7 +60,7 @@ class CircuitBreaker:
 
 
 class LLMRouter:
-    """Routes LLM requests with retries, circuit breaker, fallback, and privacy checks."""
+    """Routes LLM requests with retries, circuit breaker, real/explicit fallback, and privacy checks."""
 
     def __init__(
         self,
@@ -67,8 +68,10 @@ class LLMRouter:
         fallback: LLMProvider | None = None,
         *,
         privacy_mode: str = "local",
+        local_llm_hosts: str = "localhost,127.0.0.1,::1",
         primary_base_url: str | None = None,
         fallback_base_url: str | None = None,
+        default_timeout_s: float = 30.0,
         retry_attempts: int = 3,
         wait_min_s: float = 0.1,
         wait_max_s: float = 1.0,
@@ -78,13 +81,18 @@ class LLMRouter:
         self.primary = primary
         self.fallback = fallback
         self.privacy_mode = privacy_mode
+        self.local_llm_hosts = local_llm_hosts
         self.primary_base_url = primary_base_url
         self.fallback_base_url = fallback_base_url
+        self.default_timeout_s = default_timeout_s
         self.retry_attempts = retry_attempts
         self.wait_min_s = wait_min_s
         self.wait_max_s = wait_max_s
         self.circuit_breaker = circuit_breaker or CircuitBreaker()
         self.settings = settings
+        self.provider_name = str(getattr(primary, "provider_name", "unknown"))
+        self.last_provider = self.provider_name
+        self.last_model = str(getattr(primary, "model", getattr(primary, "model_name", "unknown")))
 
     def _enforce_privacy(self, provider: LLMProvider, base_url: str | None) -> None:
         if self.privacy_mode != "local":
@@ -92,9 +100,9 @@ class LLMRouter:
         if isinstance(provider, MockProvider):
             return
         url = str(base_url or getattr(provider, "base_url", "") or "")
-        if not is_localhost_url(url):
+        if not is_allowed_local_llm_url(url, self.local_llm_hosts):
             raise PrivacyViolationError(
-                "PRIVACY_MODE=local blocks non-localhost LLM calls"
+                f"PRIVACY_MODE=local blocks non-local LLM endpoint '{url}'"
             )
 
     def _call_with_retry(
@@ -130,11 +138,12 @@ class LLMRouter:
         json_schema: dict[str, Any] | None = None,
         temperature: float = 0.0,
         max_tokens: int = 800,
-        timeout_s: float = 30.0,
+        timeout_s: float | None = None,
     ) -> LLMResult:
-        """Execute LLM request on primary with circuit breaker and fallback."""
+        """Execute LLM request on primary, failing with LLMUnavailableError if no fallback exists."""
         self._enforce_privacy(self.primary, self.primary_base_url)
         prompt_chars = sum(len(m.get("content", "")) for m in messages)
+        effective_timeout = self.default_timeout_s if timeout_s is None else timeout_s
 
         if self.circuit_breaker.allow_request():
             try:
@@ -144,11 +153,14 @@ class LLMRouter:
                     json_schema=json_schema,
                     temperature=temperature,
                     max_tokens=max_tokens,
-                    timeout_s=timeout_s,
+                    timeout_s=effective_timeout,
                 )
                 self.circuit_breaker.record_success()
+                self.last_provider = result.provider
+                self.last_model = result.model
                 logger.info(
                     "llm_call",
+                    provider=result.provider,
                     model=result.model,
                     prompt_chars=prompt_chars,
                     response_chars=len(result.text),
@@ -173,11 +185,11 @@ class LLMRouter:
                     failures=self.circuit_breaker.consecutive_failures,
                 )
                 if self.fallback is None:
-                    raise
+                    raise LLMUnavailableError(f"Primary LLM failed and no fallback is configured: {exc}") from exc
         else:
             logger.warning("llm_circuit_open", used_fallback=self.fallback is not None)
             if self.fallback is None:
-                raise LLMRetryableError("LLM primary circuit breaker is open")
+                raise LLMUnavailableError("LLM primary circuit breaker is open and no fallback is configured")
 
         assert self.fallback is not None
         self._enforce_privacy(self.fallback, self.fallback_base_url)
@@ -187,10 +199,13 @@ class LLMRouter:
             json_schema=json_schema,
             temperature=temperature,
             max_tokens=max_tokens,
-            timeout_s=timeout_s,
+            timeout_s=effective_timeout,
         )
+        self.last_provider = fb_result.provider
+        self.last_model = fb_result.model
         logger.info(
             "llm_call",
+            provider=fb_result.provider,
             model=fb_result.model,
             prompt_chars=prompt_chars,
             response_chars=len(fb_result.text),
@@ -209,27 +224,40 @@ class LLMRouter:
         return fb_result
 
 
-def _instantiate_provider(
+def _build_provider_instance(
     name: str,
     settings: Settings,
     *,
-    role: str = "interviewer",
+    role: str,
+    model_override: str | None = None,
+    base_url_override: str | None = None,
+    api_key_override: str | None = None,
 ) -> tuple[LLMProvider, str | None]:
-    model_name = (
-        settings.llm_model_judge if role == "judge" else settings.llm_model_interviewer
-    )
+    model_name = model_override or settings.resolve_role_model(role)
+    timeout_s = settings.resolve_role_timeout(role)
     if name == "mock":
         return MockProvider(), None
     if name == "ollama":
-        url = settings.llm_base_url or "http://localhost:11434"
-        return OllamaProvider(base_url=url, model=model_name or "qwen2.5:1.5b-instruct"), url
+        url = base_url_override or settings.resolve_role_base_url(role) or "http://localhost:11434"
+        return (
+            OllamaProvider(
+                base_url=url,
+                model=model_name or "qwen2.5:1.5b",
+                num_ctx=settings.ollama_num_ctx,
+                keep_alive=settings.ollama_keep_alive,
+                default_timeout_s=timeout_s,
+            ),
+            url,
+        )
     if name == "openai_compat":
-        url = settings.llm_base_url
+        url = base_url_override or settings.resolve_role_base_url(role)
+        api_key = api_key_override if api_key_override is not None else settings.resolve_role_api_key(role)
         return (
             OpenAICompatProvider(
                 base_url=url,
-                api_key=settings.llm_api_key,
+                api_key=api_key,
                 model=model_name or "llama-3.1-8b-instant",
+                default_timeout_s=timeout_s,
             ),
             url,
         )
@@ -241,20 +269,35 @@ def build_llm_router(
     *,
     role: str = "interviewer",
 ) -> LLMRouter:
-    """Create configured LLMRouter from application Settings."""
+    """Create configured LLMRouter enforcing role splits and zero silent mock fallback."""
     cfg = settings or get_settings()
-    primary, primary_url = _instantiate_provider(cfg.llm_provider, cfg, role=role)
+    primary_name = cfg.resolve_role_provider(role)
+    primary, primary_url = _build_provider_instance(primary_name, cfg, role=role)
+
     fallback: LLMProvider | None = None
     fallback_url: str | None = None
-    if cfg.llm_fallback_provider:
-        fallback, fallback_url = _instantiate_provider(
-            cfg.llm_fallback_provider, cfg, role=role
-        )
+
+    fb_prov = cfg.llm_fallback_provider.strip().lower()
+    fb_model = cfg.llm_fallback_model.strip()
+
+    if fb_model:
+        target_fb_prov = fb_prov if fb_prov in ("ollama", "openai_compat") else primary_name
+        if target_fb_prov != "mock":
+            fallback, fallback_url = _build_provider_instance(
+                target_fb_prov, cfg, role=role, model_override=fb_model
+            )
+    elif fb_prov in ("ollama", "openai_compat"):
+        fallback, fallback_url = _build_provider_instance(fb_prov, cfg, role=role)
+    elif not cfg.is_prod and cfg.allow_mock_fallback:
+        fallback, fallback_url = MockProvider(), None
+
     return LLMRouter(
         primary=primary,
         fallback=fallback,
         privacy_mode=cfg.privacy_mode,
+        local_llm_hosts=cfg.local_llm_hosts,
         primary_base_url=primary_url,
         fallback_base_url=fallback_url,
+        default_timeout_s=cfg.resolve_role_timeout(role),
         settings=cfg,
     )

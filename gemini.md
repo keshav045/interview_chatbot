@@ -1,7 +1,7 @@
 # InterviewX Complete Line-by-Line Code & Change-Impact Reference (`gemini.md`)
 
 > **Purpose:** Explains every module, file, line range, threshold, schema, frontend component, container config, and CI job in **InterviewX** — covering *why it is used*, *how it works internally*, and *what downstream code/tests break or change if you modify it*.
-> For chronological change logs across Phases 0–10, see [`history.txt`](history.txt).
+> For chronological change logs across Phases 0–11, see [`history.txt`](history.txt).
 
 ---
 
@@ -25,17 +25,12 @@
 
 ## 1. Core Entry, Configuration & Dependencies
 
-### `apps/api/app/config.py` (Lines 1–154)
-- **Lines 11–26 (`_DEFAULT_PLACEHOLDER_SECRETS`, `is_localhost_url`)**: Defines insecure secret strings (`""`, `"secret"`, `"change-me"`, etc.) and checks whether a URL hostname resolves strictly to loopback (`localhost`, `127.0.0.1`, `::1`) via `urllib.parse.urlparse`.
-  - *Why:* Prevents remote cloud leakage under local privacy mode and stops production deployments from booting with copy-pasted placeholder JWT secrets.
-  - *Change impact:* Loosening `is_localhost_url` breaks privacy isolation tested by `test_local_privacy_mode_refuses_remote_llm_url` in `tests/unit/test_config.py`.
-- **Lines 29–80 (`Settings`)**: Uses `pydantic_settings.BaseSettings` (`env_file=".env"`, `extra="ignore"`) to load typed settings: DB URL, LLM provider settings (`mock` | `ollama` | `openai_compat`), `privacy_mode`, judge consensus (`judge_runs=2`, `judge_temperature=0.0`), `show_live_feedback=False`, rate limits (`rate_limit_default="60/minute"`, `rate_limit_upload="10/minute"`, `rate_limit_llm="20/minute"`, `rate_limit_auth="20/minute"`, `guest_daily_interview_cap=5`), file limits (`max_upload_mb=5`, `max_pdf_pages=6`, `retention_days=30`), voice (`stt_model="base"`, `stt_compute="int8"`, `tts_engine="browser"`), `enable_code_executor=False`, and optional Sentry/Langfuse credentials.
-  - *Change impact:* Changing defaults alters runtime caps app-wide; changing field names must stay aligned with `.env.example` and Docker Compose environment mappings.
-- **Lines 95–150 (`cors_origins_list`, `resolve_jwt_secret`, `validate_llm_privacy`, `validate_runtime`)**:
-  - `ENV=dev` defaults CORS to `["http://localhost:5173"]` and permits an ephemeral dev JWT key.
-  - `ENV=prod` rejects placeholder or `<32`-char `jwt_secret`, rejects empty or `"*"` `cors_origins`, and refuses `enable_code_executor=true` unless `docker info` succeeds (`is_docker_available()`).
-  - `PRIVACY_MODE=local` raises `ValueError` for any non-localhost LLM URL (`mock` always allowed).
-  - *Change impact:* Directly asserted by `tests/unit/test_config.py` and `main.py` lifespan startup.
+### `apps/api/app/config.py` (Phase 11 Role-Split & Allowlist Configuration)
+- **Local/Internal Host Guard (`_DEFAULT_PLACEHOLDER_SECRETS`, `is_safe_local_or_private_host`, `parse_local_llm_hosts`, `is_allowed_local_llm_url`, `is_localhost_url`, lines 13–76)**: Allows loopback (`localhost`, `127.0.0.1`, `::1`), private IPv4/IPv6 ranges, `.local`/`.internal`/`.localhost`, and single-label Docker service hostnames (`ollama`, `host.docker.internal`), while explicitly rejecting any public internet FQDN in `LOCAL_LLM_HOSTS`.
+  - *Why:* Supports host/Docker Ollama deployments without opening SSRF/exfiltration paths under `PRIVACY_MODE=local`.
+  - *Change impact:* Tested directly by `test_local_llm_hosts_allowlist_and_public_host_rejection` and `test_local_privacy_mode_refuses_remote_llm_url`.
+- **`Settings` & Role Helpers**: Configures role-split LLM defaults (`llm_provider="mock"`, `llm_base_url`, `llm_model_interviewer`, `llm_timeout_interviewer_s=30.0`, `llm_provider_judge=""`, `llm_base_url_judge=""`, `llm_model_judge=""`, `llm_timeout_judge_s=90.0`), Ollama runtime options (`ollama_num_ctx=4096`, `ollama_keep_alive="30m"`), mock safety (`allow_mock_fallback=False`, `llm_fallback_model=""`, `local_llm_hosts="localhost,127.0.0.1,::1"`), and `resolve_role_*` accessors.
+  - *Prod/Privacy Guardrails (`validate_llm_privacy`, `validate_runtime`):* `ENV=prod` rejects placeholder/`<32`-char `jwt_secret`, empty/wildcard CORS, `enable_code_executor=true` without Docker, `allow_mock_fallback=true`, and remote hosts in `local` privacy mode.
 
 ### `apps/api/app/deps.py` (Lines 1–46)
 - **Lines 18–30 (`get_app_settings`, `get_db_session`)**: Resolves `request.app.state.settings` (crucial so tests overriding `create_app(cfg)` do not collide with the global `lru_cache` in `get_settings()`) and yields a scoped SQLAlchemy `Session`.
@@ -49,7 +44,7 @@
   2. `RequestIdAndSecurityMiddleware`
   3. `CORSMiddleware`
   - *Why this exact order:* Because Starlette executes the last-added middleware first, even `429 RateLimitExceeded` responses emitted by `SlowAPIMiddleware` still receive `X-Request-ID`, `X-Content-Type-Options`, `Content-Security-Policy`, and CORS headers.
-- **Lines 56–67 (Router wiring)**: Mounts `health`, `auth`, `resumes`, `interviews`, `reports`, and `meta` under `/api/v1`, plus root `/healthz` and `/readyz` probes.
+- **Router wiring (`main.py`)**: Mounts `health`, `auth`, `resumes`, `interviews`, `reports`, `meta`, and dev-only `dev` (`/api/v1/dev/metrics`) under `/api/v1`, plus root `/healthz` and `/readyz` probes.
   - *Change impact:* Any route path or response model edit changes `app.openapi()`, which must be re-exported to `docs/openapi.json` (`ci.yml` fails on OpenAPI drift; frontend runs `npm run gen:api`).
 
 ---
@@ -72,6 +67,10 @@
 ### `apps/api/app/core/logging.py` (Lines 1–56)
 - **Lines 13–23 (`redact_sensitive`)**: Applies regex masks (`_BEARER_RE`, `_EMAIL_RE`, `_PHONE_RE`) replacing secrets/PII with `[REDACTED]`, `[REDACTED_EMAIL]`, `[REDACTED_PHONE]`.
 - **Lines 26–51 (`_inject_request_id`, `configure_logging`)**: Configures `structlog` JSON output with ISO UTC timestamps and automatic `request_id` injection via `ContextVar`.
+
+### `apps/api/app/core/timing.py` (Lines 1–91)
+- **Lines 14–64 (`STAGES`, `StageMetricsStore`, `stage_metrics`)**: Thread-safe bounded sample deque (`maxlen=2000`) recording per-stage timings (`upload`, `convert`, `stt`, `judge`, `report`) and computing `count`, `p50_ms`, `p95_ms`, and `max_ms`.
+- **Lines 67–91 (`stage_timer`)**: Context manager measuring millisecond duration in a `finally` block and emitting metadata-only `stage_timing` logs (`stage`, `duration_ms`, `interview_id`, `question_idx`, `provider`, `model` — never prompt or answer text).
 
 ### `apps/api/app/core/observability.py` (Lines 1–90)
 - **Lines 11–53 (`_scrub_sentry_event`, `init_observability`)**: Activates Sentry only when `SENTRY_DSN` is non-empty, strips `Authorization` and `Cookie` headers, sets `send_default_pii=False`, and scrubs exception values via `redact_sensitive`.
@@ -267,4 +266,17 @@
   - `evals/resume_eval/`: 10 multi-format/adversarial resumes (`skills_recall = 1.0`).
   - `evals/judge_eval/`: 45 Q&A pairs across 3 roles, `run_eval.py`, committed `report.md`.
   - `evals/voice_eval/`: 5 spoken WAV recordings measuring faster-whisper CPU RTF (`0.6613`).
-  - `tests/{unit,integration,security,e2e}/`: 49 Python tests (`83.84%` app coverage) + 2 Playwright browser tests (desktop + mobile viewport).
+  - **`apps/api/app/core/errors.py` & `Score` / `Session` (`db/` & `migrations/`):**
+  - `errors.py` maps uncaught `LLMUnavailableError` / `LLMError` to HTTP `503 LLM_UNAVAILABLE` inside the unified JSON error envelope.
+  - `Score` stores `judge_provider` alongside `judge_model`, migrated forward cleanly by `migrations/versions/0002_add_score_judge_provider.py` (Lines 1–32).
+  - `apps/api/app/db/session.py` adds `_ensure_additive_columns` inside `init_db` to idempotently add `scores.judge_provider` on pre-Phase-11 SQLite dev databases without requiring a DB wipe.
+- **`api/v1/health.py`, `api/v1/dev.py` & `llm/ollama.py` (Lines 1–154):**
+  - `check_ollama_models` (`ollama.py` lines 22–67) queries `/api/tags` (`timeout_s=3.0`) and checks pulled tags for every configured interviewer, judge, and fallback model; `/readyz` returns HTTP `503` (`LLM_UNAVAILABLE` or `LLM_MODEL_MISSING`) if Ollama is unreachable or a model is not pulled.
+  - `OllamaProvider.generate` (`ollama.py` lines 92–154) passes `format: json_schema`, `keep_alive`, `options.num_ctx`, and per-role timeouts (`30s` interviewer, `90s` judge), tagging `LLMResult.provider = "ollama"`.
+  - `api/v1/dev.py` (Lines 1–47) exposes `GET /api/v1/dev/metrics` returning `DevMetricsResponse` in dev and HTTP `404 NOT_FOUND` when `ENV=prod`.
+- **Mock Safety & Banner (`llm/router.py`, `interview_engine.py`, `report_builder.py`, `pdf_report.py`, `ReportPage.tsx`):**
+  - `LLMRouter` never silently falls back to `MockProvider` unless `ENV=dev` with `ALLOW_MOCK_FALLBACK=true`; secondary resilience uses optional `LLM_FALLBACK_MODEL` on the real provider or raises `LLMUnavailableError` (`503`).
+  - `interviews.py` passes both `judge` and `interviewer` routers into `submit_answer` so follow-up generation honors `LLM_MODEL_INTERVIEWER` and tracks `used_mock_interviewer`. Background `LLMError` failures transition `interview.status = "failed"`.
+  - `ReportMeta` persists `judge_provider`, `judge_model`, `interviewer_provider`, `interviewer_model`, and `used_mock`; when `used_mock=true`, `ReportPayload.mock_warning`, the PDF cover header, and `ReportPage.tsx` render `"Generated with the mock provider - not a real evaluation"`.
+
+- `tests/{unit,integration,security,e2e}/`: 56 Python tests (`85.30%` app coverage, including `test_phase11_local_stack.py`) + 2 Playwright browser tests (desktop + mobile viewport).

@@ -3,7 +3,7 @@
 import re
 
 from app.config import Settings, get_settings
-from app.llm.base import LLMError, LLMProvider, generate_model
+from app.llm.base import LLMError, LLMProvider, LLMUnavailableError, generate_model
 from app.prompts import load_prompt
 from app.schemas.resume import Experience, Project, ResumeProfile
 
@@ -252,6 +252,8 @@ def extract_resume_profile(
             prompt_version=version,
             request_id=request_id,
         )
+    except LLMUnavailableError:
+        raise
     except LLMError:
         profile = extract_resume_rule_based(cleaned_text)
 

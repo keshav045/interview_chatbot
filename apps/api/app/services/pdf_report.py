@@ -148,6 +148,24 @@ def render_report_pdf(payload: ReportPayload, output_path: Path) -> Path:
             muted_style,
         )
     )
+    if payload.meta.used_mock or payload.mock_warning:
+        warn_text = payload.mock_warning or "Generated with the mock provider - not a real evaluation"
+        warn_box = Table(
+            [[Paragraph(f"<b>WARNING: {_esc(warn_text)}</b>", body_style)]],
+            colWidths=[6.6 * inch],
+        )
+        warn_box.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FEF3C7")),
+                    ("BOX", (0, 0), (-1, -1), 1.0, colors.HexColor("#D97706")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ]
+            )
+        )
+        story.append(warn_box)
     story.append(Spacer(1, 8))
 
     overall_data = [
@@ -385,7 +403,8 @@ def render_report_pdf(payload: ReportPayload, output_path: Path) -> Path:
     story.append(Paragraph(_esc(payload.confidence_note), muted_style))
     story.append(
         Paragraph(
-            f"Judge Model: {_esc(payload.meta.judge_model)} | "
+            f"Interviewer: {_esc(payload.meta.interviewer_provider)} / {_esc(payload.meta.interviewer_model)} | "
+            f"Judge: {_esc(payload.meta.judge_provider)} / {_esc(payload.meta.judge_model)} | "
             f"Rubric Prompt: {_esc(payload.meta.prompt_version)} | "
             f"Judge Runs: {payload.meta.judge_runs} | "
             f"Coach Prompt: {_esc(payload.meta.coach_prompt_version)}",
