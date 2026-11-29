@@ -1,0 +1,194 @@
+genai_engineer:
+  junior:
+    - competency: llm_fundamentals
+      text: How does temperature and top-p sampling affect token selection during LLM decoding?
+    - competency: llm_fundamentals
+      text: Why does context window length impact quadratic self-attention memory and latency?
+    - competency: rag_systems
+      text: What chunk size and overlap trade-offs do you consider when indexing technical documents?
+    - competency: rag_systems
+      text: Why combine dense vector search with keyword BM25 filtering in a RAG pipeline?
+    - competency: fine_tuning
+      text: Why does LoRA freeze base model weights and train low-rank A and B matrices instead?
+    - competency: backend_engineering
+      text: How do Pydantic schemas and FastAPI dependency injection protect an LLM endpoint?
+    - competency: mlops_and_quality
+      text: How do you measure whether a prompt change improved RAG answers without regressions?
+  mid:
+    - competency: rag_systems
+      text: Compare pgvector HNSW indexing with FAISS for multi-tenant document filtering at scale.
+    - competency: llm_fundamentals
+      text: How does KV caching speed up autoregressive token generation and what memory constraint does it create?
+    - competency: fine_tuning
+      text: When would you choose prompt engineering or RAG over QLoRA fine-tuning for domain adaptation?
+    - competency: backend_engineering
+      text: How would you design retries, exponential backoff, and a circuit breaker around an external LLM API?
+    - competency: mlops_and_quality
+      text: How do you prevent prompt injection inside untrusted user documents from altering judge scores?
+    - competency: rag_systems
+      text: How do you debug low recall in vector retrieval before blaming the generator model?
+  senior:
+    - competency: rag_systems
+      text: Design an end-to-end RAG evaluation pipeline separating retrieval recall from groundedness and latency.
+    - competency: backend_engineering
+      text: Architect a hybrid local-and-cloud LLM router enforcing PII redaction and p95 latency SLOs under rate limits.
+    - competency: fine_tuning
+      text: Explain completion-only loss masking, catastrophic forgetting, and merged vs unmerged LoRA serving latency.
+    - competency: mlops_and_quality
+      text: How do you calibrate an automated LLM rubric judge against human raters and detect score drift?
+    - competency: llm_fundamentals
+      text: How do Grouped Query Attention and INT4 quantization change serving throughput on constrained GPUs?
+  behavioral:
+    - competency: communication
+      text: Tell me about a time an AI or backend system behaved unpredictably in testing and how you diagnosed it.
+    - competency: communication
+      text: Describe a technical disagreement on model complexity vs reliability and how you resolved it with data.
+  situational:
+    - competency: mlops_and_quality
+      text: A new prompt increases eval quality by 5 percent but pushes p95 latency above your SLA; what do you ship?
+    - competency: backend_engineering
+      text: Users report PII leaking in third-party LLM error logs; outline your immediate containment and permanent fix.
+
+backend_engineer:
+  junior:
+    - competency: api_design
+      text: What distinguishes idempotent PUT and DELETE endpoints from non-idempotent POST operations?
+    - competency: databases_and_sql
+      text: How does a B-Tree index speed up WHERE range queries while slowing down bulk INSERTs?
+    - competency: concurrency_and_async
+      text: When do Python async coroutines outperform threads, and when does blocking I/O freeze an event loop?
+    - competency: testing_and_ops
+      text: How do you structure integration tests for FastAPI endpoints backed by SQLite or Postgres?
+    - competency: distributed_systems
+      text: Why is an exponential backoff with jitter safer than fixed-interval retries during a downstream outage?
+  mid:
+    - competency: databases_and_sql
+      text: Explain how transaction isolation levels prevent dirty reads, non-repeatable reads, and phantom rows.
+    - competency: concurrency_and_async
+      text: How do you implement per-user and per-IP rate limiting without creating a single-point lock bottleneck?
+    - competency: distributed_systems
+      text: How does a circuit breaker prevent cascading timeouts when an upstream dependency degrades?
+    - competency: api_design
+      text: How do you prevent Insecure Direct Object Reference vulnerabilities across multi-user resource endpoints?
+    - competency: testing_and_ops
+      text: How do you design safe schema migrations with Alembic so rollbacks and zero-downtime deploys stay safe?
+  senior:
+    - competency: distributed_systems
+      text: Design an idempotent background job pipeline for heavy PDF generation surviving worker crashes.
+    - competency: databases_and_sql
+      text: Diagnose a production query showing sequential scans and lock contention under peak write concurrency.
+    - competency: concurrency_and_async
+      text: Compare optimistic locking, SELECT FOR UPDATE, and queue serialization for state-machine transitions.
+    - competency: api_design
+      text: How do you version public REST contracts, enforce strict OpenAPI schemas, and avoid breaking typed clients?
+  behavioral:
+    - competency: communication
+      text: Tell me about a production bug you tracked down from sparse logs and what monitoring you added afterward.
+    - competency: communication
+      text: Describe a time you simplified an over-engineered backend design and how it helped the team.
+  situational:
+    - competency: distributed_systems
+      text: Your Postgres connection pool saturates during a sudden traffic spike; how do you triage and mitigate?
+    - competency: testing_and_ops
+      text: An uploaded file parser intermittently consumes 100 percent CPU on malformed PDFs; how do you isolate it?
+
+ml_engineer:
+  junior:
+    - competency: ml_foundations
+      text: Explain the bias-variance trade-off and how regularization strength affects training and validation curves.
+    - competency: ml_foundations
+      text: Why is cross-entropy preferred over MSE for classification, and when does PR-AUC beat ROC-AUC?
+    - competency: deep_learning
+      text: What causes vanishing gradients in deep networks and how do residual skip connections resolve them?
+    - competency: training_and_peft
+      text: Why must dataset splitting respect group boundaries before computing TF-IDF or embeddings?
+    - competency: inference_serving
+      text: How do batch size and sequence length affect GPU memory vs inference latency?
+  mid:
+    - competency: training_and_peft
+      text: Compare Full Fine-Tuning, LoRA, and 4-bit NF4 QLoRA across VRAM, training time, and forgetting.
+    - competency: deep_learning
+      text: Contrast FP16 dynamic loss scaling with BF16 and explain why Tesla T4 GPUs constrain BF16 unscaling.
+    - competency: evaluation_and_data
+      text: How do you detect near-duplicate leakage between training and test datasets before model training?
+    - competency: inference_serving
+      text: Why does merging LoRA weights eliminate adapter inference overhead while preserving output quality?
+  senior:
+    - competency: training_and_peft
+      text: Design a controlled multi-seed fine-tuning ablation comparing LoRA rank 8, 16, and 64 under fixed compute.
+    - competency: evaluation_and_data
+      text: Build an automated evaluation harness combining sandboxed code execution with statistical human agreement checks.
+    - competency: inference_serving
+      text: Architect a cost-minimized serving stack supporting CPU fallback, quantized local weights, and SLO monitoring.
+  behavioral:
+    - competency: communication
+      text: Share an experiment where your hypothesis failed on validation data and how you pivoted.
+  situational:
+    - competency: evaluation_and_data
+      text: Offline ROUGE rises 8 points while real task pass rate drops 5 percent; how do you investigate?
+
+data_scientist:
+  junior:
+    - competency: statistics_and_ab
+      text: What does a p-value actually measure, and why does peeking early invalidate an A/B test?
+    - competency: predictive_modeling
+      text: How do you prevent target leakage when imputing missing values and scaling numerical features?
+    - competency: sql_and_analytics
+      text: Explain the difference between ROW_NUMBER, RANK, and DENSE_RANK in SQL window functions.
+    - competency: ml_deployment
+      text: Why does class imbalance distort accuracy and how do calibration curves help?
+  mid:
+    - competency: statistics_and_ab
+      text: How do you calculate sample size and statistical power for a low-conversion metric experiment?
+    - competency: predictive_modeling
+      text: Compare gradient boosted trees with linear baselines for tabular churn prediction and interpretability.
+    - competency: sql_and_analytics
+      text: How would you compute 7-day rolling retention cohorts efficiently in SQL on event logs?
+    - competency: ml_deployment
+      text: How do you distinguish covariate shift from concept drift in production model monitoring?
+  senior:
+    - competency: statistics_and_ab
+      text: Design an experiment framework when network effects violate SUTVA independence between users.
+    - competency: predictive_modeling
+      text: How do you combine uplift modeling with business cost matrices to optimize retention outreach?
+    - competency: communication
+      text: How do you communicate uncertainty bounds and metric trade-offs to non-technical product leaders?
+  behavioral:
+    - competency: communication
+      text: Tell me about an analysis where stakeholders wanted a specific conclusion that the data did not support.
+  situational:
+    - competency: statistics_and_ab
+      text: A key north-star metric drops 2 percent after a UI launch while guardrail conversion rises; what next?
+
+fullstack_engineer:
+  junior:
+    - competency: frontend_architecture
+      text: Why should React list keys be stable IDs rather than array indices during dynamic updates?
+    - competency: backend_and_apis
+      text: How do Pydantic validation and CORS allow-lists protect a TypeScript frontend talking to FastAPI?
+    - competency: data_persistence
+      text: When do you store UI state in React Query cache versus backend database persistence?
+    - competency: security_and_testing
+      text: Why must untrusted LLM strings be rendered as React text nodes rather than raw HTML?
+  mid:
+    - competency: frontend_architecture
+      text: How do generated OpenAPI TypeScript types prevent silent schema drift between frontend and backend?
+    - competency: backend_and_apis
+      text: Design a polling workflow in TanStack Query for an asynchronous background report job returning 202 then 200.
+    - competency: security_and_testing
+      text: How do you handle JWT expiration, 401 redirects, and 429 rate-limit feedback cleanly in a SPA?
+    - competency: data_persistence
+      text: How do you design pagination, filtering, and optimistic deletes across React and SQLAlchemy?
+  senior:
+    - competency: frontend_architecture
+      text: Architect an accessible, mobile-friendly voice and text interview room handling browser permission denials gracefully.
+    - competency: security_and_testing
+      text: Design an end-to-end Playwright and contract testing pyramid covering auth, file uploads, and PDF downloads.
+    - competency: backend_and_apis
+      text: How do you diagnose and resolve split-origin Docker networking issues between SSR/proxy containers and browser JS?
+  behavioral:
+    - competency: communication
+      text: Tell me about a tricky full-stack bug spanning browser behavior, HTTP headers, and backend state.
+  situational:
+    - competency: security_and_testing
+      text: A security scan flags missing CSP headers and potential XSS in your report viewer; how do you remediate?

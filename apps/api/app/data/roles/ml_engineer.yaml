@@ -1,0 +1,12 @@
+id: ml_engineer
+title: Machine Learning Engineer
+levels: [junior, mid, senior]
+competencies:
+  - {name: ml_foundations, weight: 0.25, topics: [bias-variance, regularization, loss functions, metrics]}
+  - {name: deep_learning, weight: 0.20, topics: [optimization, mixed precision, transformers, gradients]}
+  - {name: training_and_peft, weight: 0.20, topics: [LoRA, QLoRA, data splitting, leakage]}
+  - {name: inference_serving, weight: 0.15, topics: [latency, batching, quantization, Docker]}
+  - {name: evaluation_and_data, weight: 0.10, topics: [offline eval, drift, reproducibility]}
+  - {name: communication, weight: 0.10, topics: [trade-offs, experiment design]}
+required_skills: [Python, PyTorch, scikit-learn, SQL, Docker, Git]
+nice_to_have: [Hugging Face, FastAPI, TensorFlow, CI/CD]
