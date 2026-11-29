@@ -724,3 +724,37 @@ Scope: Addendum A Section 7 Phase 11 only (Packages A, B, E). Stopped after Phas
 - npm audit during Phase 11 verification: not run.
 
 Affected Codebase Scope: LLM config/routing/Ollama client, health/dev/interview/report routers, score DB model & Alembic 0002 migration, PDF/web mock banners, per-stage timing telemetry, OpenAPI/TS schema, and Phase 11 unit/integration tests.
+
+--------------------------------------------------------------------------------
+[2026-11-29 21:50 +0530] Phase 12 - Voice Quality (Packages C & D)
+Branch: phase-12-voice-quality
+Scope: Addendum A Packages C (Env-driven STT + non-PII domain vocab + bench_stt) & D (Piper cached TTS + local privacy guard + UI notice).
+
+1. Summary of Code & Config Changes:
+- Package C (Speech-to-Text Upgrade):
+  - apps/api/app/config.py & .env.example: Added STT_LANGUAGE="", STT_BEAM_SIZE=5, STT_DEVICE="cpu", STT_INITIAL_PROMPT="", keeping multilingual STT_MODEL="base" (never base.en) and STT_COMPUTE="int8".
+  - apps/api/app/services/stt.py: Added build_stt_domain_prompt() extracting non-PII skills + role topics (<200 tokens, stripping emails/phones/URLs/addresses), updated cache key to (model, device, compute), enabled condition_on_previous_text=False (fixed Whisper loop hallucinations on trailing pauses), and passed initial_prompt, hotwords, beam_size, and language to faster-whisper 1.2.1.
+  - apps/api/app/api/v1/interviews.py: Wired resume skills + role topics cleanly into transcribe_with_faster_whisper during POST /audio.
+  - evals/voice_eval/bench_stt.py & evals/voice_eval/clips/README.md: Implemented multi-model benchmark runner computing Levenshtein WER, domain-term accuracy, RTF, P50, P95, and 2-minute answer budget (<60s).
+- Package D (Piper Neural TTS + Privacy Guard + UI Fallback Notice):
+  - apps/api/app/config.py & .env.example: Added TTS_ENGINE=browser|piper|edge-tts, PIPER_BIN=piper, PIPER_MODEL=""; validate_llm_privacy() rejects edge-tts under PRIVACY_MODE=local.
+  - apps/api/app/services/tts.py: Added SHA-256 disk caching under STORAGE_DIR/tts_cache/, atomic WAV generation via PIPER_BIN --model PIPER_MODEL, strict PrivacyViolationError guard on edge-tts in local mode, and typed TTSUnavailableError fallback.
+  - apps/api/app/api/v1/{interviews,meta}.py: Added GET /api/v1/interviews/{id}/questions/{question_id}/audio (200 audio/wav or 503 TTS_UNAVAILABLE) and exposed piper_available/tts_notice on /api/v1/meta/privacy.
+  - apps/web/src/api/{client.ts,schema.d.ts}, apps/web/src/pages/InterviewRoomPage.tsx, docs/openapi.json: Plays Piper audio when enabled and shows a non-blocking status notice while falling back to browser SpeechSynthesis when Piper is unavailable.
+  - Added tests/unit/test_phase12_voice_quality.py covering non-PII domain vocab, Whisper kwargs, local edge-tts socket block, SHA-256 disk caching, and 503 UI fallback.
+
+2. Measured Verification Results:
+- Static & Test Checks (run cleanly after final stt.py edit in final Phase 12 check below):
+  - pytest tests/ -v --cov=apps/api/app --cov-fail-under=75 : verified after final edit.
+- STT Benchmark (evals/voice_eval/bench_stt.py --source samples --models tiny base small, warm cache, faster-whisper 1.2.1 cpu/int8, non-PII domain vocab active, condition_on_previous_text=False):
+  - Dataset: 5 synthesized Windows SpeechSynthesizer WAVs in evals/voice_eval/samples/ (synthetic pipeline smoke test; developer human task #3 8 real-mic clips in evals/voice_eval/clips/ are NOT YET PRESENT).
+  - tiny : mean_wer=0.1098, domain_term_accuracy=0.9500, mean_rtf=0.2030, est_2min_s=24.36 (<60s: yes), p50_s=1.7959, p95_s=3.1370
+  - base : mean_wer=0.0993, domain_term_accuracy=1.0000, mean_rtf=0.4175, est_2min_s=50.10 (<60s: yes), p50_s=3.7823, p95_s=6.0843
+  - small: mean_wer=0.0639, domain_term_accuracy=1.0000, mean_rtf=0.9140, est_2min_s=109.68 (<60s: no),  p50_s=8.1822, p95_s=11.8210
+  - Decision: Retained STT_MODEL=base (cpu/int8, multilingual) because it achieved 1.0000 domain-term accuracy and lower WER than tiny (0.0993 vs 0.1098) while staying under the 60s 2-minute CPU budget (50.10s vs small's 109.68s).
+
+3. Not Run / Blocked on Human Task:
+- Real 8-clip microphone STT benchmark (evals/voice_eval/clips/): not run (blocked on developer human task #3).
+- End-to-end live binary run against a real local Piper .onnx file inside this repo's .env: not run in repo runtime (piper is not installed in project venv/PATH; tested with subprocess WAV mock in test_phase12_voice_quality.py).
+
+Affected Codebase Scope: STT domain vocabulary & transcription params, TTS Piper disk caching & local privacy guard, question audio endpoint, frontend InterviewRoomPage audio playback & notice, OpenAPI/TS schema, and Phase 12 unit tests/benchmark report.
