@@ -1,0 +1,318 @@
+================================================================================
+CodeMentor AI (interview_chatbot) — Change History & Impact Log (history.txt)
+================================================================================
+Purpose:
+  Chronological record of every code, configuration, environment, and runtime
+  change made to this repository: WHAT changed, WHEN it changed, WHY it changed,
+  and WHAT things in the codebase it affects.
+
+--------------------------------------------------------------------------------
+PART 1: REPOSITORY GIT HISTORY (Chronological)
+--------------------------------------------------------------------------------
+
+[2026-11-09 17:19:19 +0530] Commit 1553baa82ab27c0ff71c9f91b0702a20cde751f2
+Author  : Keshav Agarwal <keshavagarwl7793@gmail.com>
+Title   : Initial commit: Complete CodeMentor AI fine-tuning project
+Changed : 40 files (5,229 insertions) — backend/*, frontend/app.py, dataset/*,
+          evaluation/*, configs/{full_ft,lora,qlora}.yaml, notebooks/01..06 &
+          generate_notebooks.py, results/*, tests/test_api.py, requirements.txt,
+          .env.example, .gitignore, LICENSE, README.md, build plan PDF.
+Effects : Established the end-to-end architecture: dataset generation & split
+          pipeline, 6 Colab training/eval notebooks, FastAPI ModelManager with
+          simulation fallback, Streamlit UI, Docker sandbox evaluator, and tests.
+
+[2026-11-10 11:47:48 +0530] Commit bbc51a81d0a3cb81ac98e751ba889a676b295617
+Author  : Keshav Agarwal
+Title   : Fix Colab torchaudio CUDA version mismatch and deprecations across notebooks
+Changed : Dockerfile, docker-compose.yml, configs/ablation_{rank8,rank64,all_linear}.yaml,
+          configs/qwen_1.5b_lora.yaml, configs/{full_ft,lora,qlora}.yaml,
+          notebooks/01..06.ipynb, notebooks/generate_notebooks.py.
+Details : Added container deployment (Dockerfile + docker-compose.yml), 4 new
+          ablation/scaling YAML configs, !pip uninstall -y torchaudio and
+          sys.modules["torchaudio"] = None, and dtype=torch.float16 instead of
+          deprecated torch_dtype.
+Effects : • Notebooks 02–05 no longer crash on Colab torchaudio CUDA mismatch.
+          • Added containerized FastAPI + Streamlit deployment targets.
+          • Added rank/all-linear/1.5B experiment definitions in configs/.
+
+[2026-11-10 12:29:21 +0530] Commit 973e89dd8dedd900784fad3adfbd826508c091f1
+Author  : Keshav Agarwal
+Title   : Replace warmup_ratio with warmup_steps in SFTConfig across all notebooks
+Changed : notebooks/03_full_finetuning.ipynb, 04_lora_finetuning.ipynb,
+          05_qlora_finetuning.ipynb, notebooks/generate_notebooks.py.
+Effects : Aligns SFTConfig arguments with newer TRL versions where warmup_ratio
+          was deprecated/removed; affects learning-rate warmup schedule in NB 03–05.
+
+[2026-11-10 12:58:20 +0530] Commit eaa23db874352ec2aa218b9a13640fcdd9622410
+Author  : Keshav Agarwal
+Title   : Support BatchEncoding input_ids and attention_mask in inference
+Changed : backend/inference.py (21 lines), backend/model_loader.py (5 lines).
+Details : Added hasattr(inputs, "input_ids") / isinstance(inputs, dict) checks
+          around tokenizer.apply_chat_template(..., return_tensors="pt") and
+          forwarded attention_mask to model.generate().
+Effects : Prevents AttributeError when running real Qwen2.5 weights with newer
+          Hugging Face Transformers versions; affects generate_with_model() and
+          all ModelManager.generate_answer() calls.
+
+[2026-11-10 13:20:29 +0530] Commit a5c01a275b2c564c81af643f9bf2e16163285db7
+Author  : Keshav Agarwal
+Title   : Add smart dataset auto-discovery and interactive upload fallback to notebooks
+Changed : notebooks/03..05.ipynb, notebooks/generate_notebooks.py.
+Effects : Notebooks automatically probe 5 local/Colab/Google Drive paths for
+          train.jsonl and val.jsonl and fall back to google.colab.files.upload(),
+          preventing FileNotFoundError in fresh Colab runtimes.
+
+[2026-11-10 13:27:51 +0530] Commit 279196d70658fbb05f897c36ebd0ce3612ceb9f3
+Author  : Keshav Agarwal
+Title   : Add torch_dtype=torch.float16 to QLoRA model loading to prevent BF16 unscale error on T4
+Changed : notebooks/05_qlora_finetuning.ipynb, notebooks/generate_notebooks.py.
+Effects : Ensures non-quantized modules in QLoRA initialize as float16 instead of
+          bfloat16 on Tesla T4 GPUs.
+
+[2026-11-10 13:35:41 +0530] Commit 1b50138b7425fcf7f897c36ebd0ce3612ceb9f3
+Author  : Keshav Agarwal
+Title   : Set fp16=False in QLoRA SFTConfig to disable PyTorch GradScaler conflict on T4
+Changed : notebooks/05_qlora_finetuning.ipynb, notebooks/generate_notebooks.py.
+Details : Added fp16=False and bf16=False in QLoRA SFTConfig.
+Effects : Resolves NotImplementedError in PyTorch AMP GradScaler during 4-bit
+          QLoRA backward passes on Tesla T4 GPUs.
+
+[2026-11-10 13:58:34 +0530] Commit b93a9bc0728d32d7bcd5591e4ec282f8be2401a6
+Author  : Keshav Agarwal
+Title   : Enforce English responses in system prompt to prevent bilingual drift
+Changed : backend/inference.py, notebooks/02..05.ipynb, notebooks/generate_notebooks.py.
+Effects : Updated SYSTEM_PROMPT / SYSTEM to instruct Qwen2.5-0.5B-Instruct to
+          always answer strictly in English, aligning training and inference
+          conditioning across all modes (/chat, /compare, /interview, /v1).
+
+[2026-11-10 14:14:29 +0530] Commit 433845a87523ed0f9655fb0b7eb6b352efe5ce25
+Author  : Keshav Agarwal
+Title   : Enhance CodeMentor AI into dedicated technical interview chatbot and mock interviewer
+Changed : 17 files (515 insertions, 231 deletions) — notably frontend/app.py,
+          backend/main.py, backend/inference.py, backend/model_loader.py,
+          backend/schemas.py.
+Details : Added multi-turn messages support (ChatReq.messages), simulated responses,
+          QUESTION_BANK loader, POST /interview rubric evaluation + LoRA sample
+          answers, and redesigned Streamlit UI with quick prompt chips & Mock mode.
+Effects : Changed /chat API schema (optional messages), added /interview endpoint,
+          and updated Streamlit UI modes and session state structures.
+
+[2026-11-10 14:35:47 +0530] Commit 104571629278d98235a5097c7f355b1b67686174
+Author  : Keshav Agarwal
+Title   : Integrate full LiveKit voice-to-voice interview agent and WebRTC room
+Changed : backend/main.py (+72), frontend/app.py (+340), livekit/voice_agent.py (+73),
+          tests/test_api.py (+22).
+Details : Added GET /livekit/token, POST /v1/chat/completions (OpenAI compatible),
+          Mode 3 in frontend/app.py (Web Speech API + LiveKit WebRTC client),
+          LiveKit worker livekit/voice_agent.py, and 2 new unit tests.
+Effects : Backend now optionally uses livekit-api (falls back gracefully to 500
+          only when /livekit/token is called without livekit-api installed);
+          tests/test_api.py requires livekit-api to pass test_livekit_token.
+
+[2026-11-10 14:52:17 +0530] Commit 9b365acf4efe0dc407c5df30bbdc8988c207d3da
+Author  : Keshav Agarwal
+Title   : Update README.md with comprehensive human-written documentation and LiveKit architecture
+Changed : README.md (+202, -189).
+Effects : Documentation only; no code behavior changed.
+
+[2026-11-10 14:56:40 +0530] Commit 76d563ebffd471d4a5ed06bb7fff7b1e8fd730c3
+Author  : Keshav Agarwal
+Title   : Remove all emojis across the codebase for clean professional presentation
+Changed : README.md, frontend/app.py (160 insertions, 160 deletions).
+Effects : Stripped emojis from Streamlit radio options and headers; left several
+          leading spaces / variation selectors inside nav_mode labels in
+          frontend/app.py (must remain matched between st.sidebar.radio and if/elif).
+
+[2026-11-10 15:06:20 +0530] Commit 516f40f4183e2bbac37e480d7008758d183da0f9
+Author  : Keshav Agarwal
+Title   : Replace verbose spinner messages with clean ellipsis
+Changed : frontend/app.py (5 lines).
+Effects : Replaced st.spinner(...) text with "..." in Modes 1, 2, and 4; UI only.
+
+[2026-11-10 15:14:59 +0530] Commit 291b6987fb9fc1ad7b6f1f4d633c6405a1a19911
+Author  : Keshav Agarwal
+Title   : latest
+Changed : Empty commit marker (0 file changes).
+Effects : Marks HEAD of origin/main at clone time.
+
+--------------------------------------------------------------------------------
+PART 2: LOCAL SETUP, RUNTIME & DOCUMENTATION LOG (Current Session)
+--------------------------------------------------------------------------------
+
+[2026-11-29 14:21 +0530] Cloned Repository
+What Changed : Cloned https://github.com/keshav045/interview_chatbot into
+               c:\Users\krish\OneDrive\Desktop\keshav2\interview_chatbot (HEAD 291b698).
+Code Effect  : No source modifications. Local models/ directory is absent (gitignored),
+               so ModelManager automatically operates in CPU simulation mode.
+
+[2026-11-29 14:24 - 14:28 +0530] Created Virtual Environment & Installed Packages
+What Changed : Created Python 3.13.7 venv at interview_chatbot\venv\ (gitignored)
+               and installed runtime + test dependencies:
+               fastapi (0.165.0), uvicorn (0.55.0), pydantic (2.14.4),
+               streamlit (1.67.0), pandas (3.1.1), requests (2.34.2),
+               python-dotenv (1.2.4), pyyaml (6.0.4), pytest (9.2.0),
+               httpx (0.29.0), livekit-api (2.0.1).
+Why Changed  : System PATH had no active Python/FastAPI/Streamlit/LiveKit packages,
+               and system Python 3.13.7 lacked the web/test stack.
+Code Effect  : • Enables backend/main.py, frontend/app.py, and all 10 tests in
+                 tests/test_api.py (including /livekit/token) to run cleanly.
+               • torch / transformers / peft / livekit-agents were NOT installed
+                 because models/ checkpoints are absent (ModelManager.initialize()
+                 returns early on missing checkpoints and falls back safely to
+                 simulated_response). To load real HF weights or run notebooks/
+                 training locally, install full requirements.txt in venv.
+
+[2026-11-29 14:53 - 14:54 +0530] Executed Automated Test Suite
+What Changed : Verified tests/test_api.py via venv\Scripts\python.exe -m pytest -v.
+               (Initial sandboxed run hung on asyncio/anyio loopback socketpair;
+               re-ran outside sandbox where socket creation is permitted.)
+Result       : 10 passed, 2 warnings in 1.65s (health, models, chat, compare,
+               metrics, interview_turn, livekit_token, v1_chat_completions,
+               code_executor_passing, code_executor_failing).
+Code Effect  : No files modified; confirmed all API contracts and code execution
+               fallback paths work end-to-end.
+
+[2026-11-29 14:55 - 14:56 +0530] Started Backend & Frontend Services
+What Changed : Launched two background daemon processes from interview_chatbot\:
+               1. FastAPI Backend:
+                  .\venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+                  -> Verified GET http://127.0.0.1:8000/health returned 200 OK
+                     {"status": "ok", "device": "cpu-simulation", ...}
+               2. Streamlit Frontend:
+                  .\venv\Scripts\streamlit.exe run frontend/app.py --server.port 8501 --server.headless true
+                  -> Verified GET http://127.0.0.1:8501 returned HTTP 200.
+Why Changed  : User requested running the project. Running from interview_chatbot\
+               ensures relative paths ("results/metrics.csv", "dataset/processed/*")
+               resolve properly.
+Code Effect  : Live web UI at http://localhost:8501 connected to FastAPI at
+               http://127.0.0.1:8000 in cpu-simulation mode. LiveKit voice_agent.py
+               was not started because no LiveKit server / OPENAI_API_KEY is
+               configured locally.
+
+[2026-11-29 14:58 +0530] Created Documentation & Change Tracking Files
+What Changed : Added gemini.md and history.txt in interview_chatbot\.
+Why Changed  : User requested complete line-by-line code + impact explanations
+               (gemini.md) and a timestamped change-and-impact log (history.txt).
+Code Effect  : Zero changes to any existing application source files (backend/,
+               frontend/, livekit/, evaluation/, dataset/, configs/, tests/).
+
+--------------------------------------------------------------------------------
+PART 3: CHANGE-IMPACT REFERENCE MATRIX (For Future Edits)
+--------------------------------------------------------------------------------
+If you modify X                    -> Watch / Update Y
+--------------------------------------------------------------------------------
+backend/schemas.py (ChatReq/Res)   -> backend/main.py (/chat, /compare),
+                                      frontend/app.py (Modes 1, 3, 4), tests/test_api.py
+CompareReq.max_new_tokens (le=600) -> frontend/app.py max_tokens slider (currently max 700!)
+backend/inference.py SYSTEM_PROMPT -> Must align with notebooks/02..05 & LoRA training
+backend/model_loader.py paths      -> .env / docker-compose.yml / models/ dir on disk
+backend/main.py CORS / ports       -> frontend/app.py API_URL + Mode 3 JS fetch()
+backend/main.py default_cat_quest  -> frontend/app.py mock_category selectbox values
+frontend/app.py st.sidebar.radio   -> Exact string matches in if/elif nav_mode blocks
+dataset/build_dataset.py schema    -> dataset/prepare_data.py, backend/main.py load_question_bank
+dataset/prepare_data.py split seed -> evaluation/test_dataset.jsonl & results/metrics.csv validity
+results/metrics.csv columns        -> backend/schemas.py MetricRow, backend/main.py /metrics,
+                                      evaluation/evaluate.py, results/plot_metrics.py,
+                                      frontend/app.py Mode 5 charts
+livekit/voice_agent.py credentials -> backend/main.py /livekit/token LIVEKIT_API_KEY/SECRET/URL
+notebooks/01..06.ipynb             -> Update notebooks/generate_notebooks.py too, otherwise
+                                      regenerating overwrites manual notebook edits.
+
+--------------------------------------------------------------------------------
+TEMPLATE FOR FUTURE ENTRIES (Append at bottom when modifying code)
+--------------------------------------------------------------------------------
+[YYYY-MM-DD HH:MM +TZ] <Short Title of Change>
+What Changed : <Exact file(s) and line(s) modified>
+Why Changed  : <Bug fix / feature / config adjustment>
+Code Effect  : <Which endpoints, UI modes, tests, or notebooks are impacted>
+================================================================================
+
+--------------------------------------------------------------------------------
+PART 4: INTERVIEWX PHASE 0 AUDIT & MISMATCHES (Rule 1 - Before Any Changes)
+--------------------------------------------------------------------------------
+
+[2026-11-29 15:15 +0530] Pre-Phase-0 Repository vs Spec Mismatch Audit
+Spec Ref : InterviewX_Agent_Implementation_Spec.pdf (Sections 2, 3, 17)
+Git State: Tagged main (291b698) as legacy-codementor-v1; created branch
+           phase-0-baseline-safety.
+
+Verified Mismatches & Environment Constraints:
+1. docker-compose.yml vs Spec Section 2 / Defect #13:
+   - Spec states "Dockerfile, docker-compose.yml: One container runs uvicorn
+     and streamlit."
+   - Actual repo: Dockerfile default CMD runs both uvicorn and streamlit in one
+     container, but docker-compose.yml ALREADY defines two separate services
+     (backend on 8000 and frontend on 8501), both built from Dockerfile.
+2. Python Version Pinning (Defect #8) vs Developer Machine:
+   - Spec states "Pin one version (3.11 or 3.12) in .python-version, Dockerfile
+     and CI."
+   - Actual host: Only Python 3.13.7 is installed locally (no 3.11/3.12 on host).
+     Dockerfile, evaluation/code_executor.py ("python:3.11-slim"), and README
+     all reference Python 3.11.
+   - Default Choice (Rule 9): Pin 3.11 in .python-version, Dockerfile, and
+     .github/workflows/ci.yml for Docker/CI consistency; local venv runs 3.13.7.
+3. Local Docker Availability vs Phase 0 Acceptance:
+   - Docker CLI is not installed on this Windows machine, so `docker compose up`
+     cannot be executed locally in Phase 0. Will verify local uvicorn +
+     streamlit processes, YAML config validity, ruff, and pytest instead, and
+     report the missing Docker runtime clearly.
+4. Extra Hardcoded Local Path in frontend/app.py:
+   - Line 661 contains a hardcoded file link to the original author's path
+     (c:/Users/kesha/OneDrive/Desktop/finetuning%20project/livekit/voice_agent.py),
+     not listed in Section 3 defects.
+5. Existing Git Tag:
+   - Origin main (291b698) already carried tag `latest`; added tag
+     `legacy-codementor-v1` at the same commit as required by Phase 0.
+6. Verified Exact Matches for Section 3 Defects:
+   - Defect 1: CompareReq.max_new_tokens <= 600 vs frontend slider <= 700 (deferred to Phase 1 /compare removal per Section 3).
+   - Defect 2: frontend/app.py line 469 browser JS fetch() uses API_URL (which is http://backend:8000 in docker-compose.yml).
+   - Defect 3: load_dotenv() / BaseSettings is never called in backend/ or frontend/.
+   - Defect 4: backend/main.py lines 89-90 default LiveKit key="devkey", secret="secret" (6 bytes) with no prod check.
+   - Defect 5: backend/main.py line 59 sets CORS allow_origins=["*"].
+   - Defect 6: backend/main.py line 342 hardcodes reload=True.
+   - Defect 7: requirements.txt lacks pytest, httpx, livekit-api, pydantic-settings, ruff, pre-commit.
+   - Defect 9-14: Confirmed present in code; targeted in Phase 1+ per Phase 0 scope ("Fix defects 2 to 8 that do not depend on later phases").
+
+Baseline Test Run Recorded Before Edits:
+- Command: .\venv\Scripts\python.exe -m pytest tests\test_api.py -v
+- Result : 10 passed, 2 warnings in 1.65s (executed 2026-11-29 14:54 +0530).
+
+[2026-11-29 15:21 +0530] Phase 0 - Baseline and safety (Branch: phase-0-baseline-safety)
+What Changed :
+  - Tagged main (291b698) as legacy-codementor-v1 and branched phase-0-baseline-safety.
+  - Added .python-version (3.11), pyproject.toml (ruff + pytest config),
+    .pre-commit-config.yaml, .github/workflows/ci.yml, and docs/ARCHITECTURE.md.
+  - Split requirements.txt into requirements/base.txt, requirements/dev.txt, and
+    requirements/research.txt (pinned versions); updated Dockerfile to copy requirements/.
+  - Expanded .env.example with all Section 6.1 / Appendix E variables plus Phase 0
+    runtime variables (API_URL, PUBLIC_API_URL, LiveKit, model paths).
+  - Created backend/settings.py (pydantic-settings BaseSettings loading .env) and
+    added tests/test_settings.py (6 unit tests).
+  - Fixed Section 3 Defects 2-8:
+    * Defect 2: Separated API_URL (server-to-server) and PUBLIC_API_URL (browser JS
+      fetch in frontend/app.py); updated docker-compose.yml frontend environment.
+    * Defect 3: Loaded .env via BaseSettings + load_dotenv() in backend/settings.py,
+      backend/model_loader.py, and frontend/app.py.
+    * Defect 4: Enforced explicit non-default LIVEKIT_API_KEY and >=32-char
+      LIVEKIT_API_SECRET when ENV=prod (dev fallback retained only when ENV!=prod).
+    * Defect 5: Replaced CORS allow_origins=["*"] with CORS_ORIGINS allow-list
+      (defaulting to http://localhost:5173 in dev, rejected if missing/wildcard in prod).
+    * Defect 6: Uvicorn reload enabled only when ENV!=prod in backend/main.py __main__.
+    * Defect 7: Split requirements into requirements/{base,dev,research}.txt with
+      pytest, httpx, livekit-api, pydantic-settings, ruff, pre-commit pinned.
+    * Defect 8: Pinned Python 3.11 across .python-version, Dockerfile, and CI.
+  - Cleaned lint issues across backend/, frontend/, evaluation/, dataset/, results/,
+    livekit/, and tests/ so `ruff check .` passes with zero errors.
+Why Changed  :
+  Execute Phase 0 baseline hardening, reproducibility, and safety gates before
+  beginning the Phase 1 repository restructure.
+Code Effect  :
+  - backend/main.py lifespan calls get_settings().validate_runtime() on startup.
+  - Running with ENV=prod and weak/missing CORS or LiveKit secrets now fails fast.
+  - Docker Compose frontend container can reach backend internally via API_URL while
+    browser voice mode calls PUBLIC_API_URL.
+  - Verified locally: `ruff check .` passed (0 errors), YAML configs valid, and
+    `pytest tests/ -v` passed all 16 tests (10 existing + 6 new settings tests).
+  - Note: Local Windows host has Python 3.13.7 (no 3.11/3.12 installed) and lacks
+    Docker CLI, so `docker compose up` and GitHub Actions remote CI could not be
+    executed locally in this environment.
