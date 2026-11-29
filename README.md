@@ -70,6 +70,13 @@ All experiments were conducted on a single **NVIDIA Tesla T4 GPU (16 GB VRAM)** 
 
 ---
 
+## InterviewX Voice STT Benchmark (Phase 6)
+
+Measured locally on Windows 11 CPU using `faster-whisper` (`base`, `int8`, Silero VAD enabled, `word_timestamps=True`) across 5 spoken recordings (~9–10s each, `evals/voice_eval/run_voice_eval.py`):
+- **Average Real-Time Factor (RTF):** `0.6613` (`0.9288` cold start including model initialization; `0.4661`–`0.7931` warm), well below `1.0` real-time on CPU.
+
+---
+
 ## Architecture & System Design
 
 ```

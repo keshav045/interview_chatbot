@@ -464,3 +464,24 @@ Code Effect  :
   - Note: mock evaluation establishes pipeline targets (Spearman >= 0.89,
     94.07% within 1 pt, 0 adversarial failures); live remote/local LLM providers
     should re-run evals/judge_eval/run_eval.py before prod calibration freeze.
+
+[2026-11-29 16:11 +0530] Phase 6 - Voice and delivery metrics (Branch: phase-6-voice-pipeline)
+What Changed :
+  - Added faster-whisper==1.2.1 and imageio-ffmpeg==0.8.2 to requirements/base.txt.
+  - Created apps/api/app/schemas/audio.py (AudioTranscriptResponse).
+  - Implemented services/stt.py (10 MB / 3-min validation, ffmpeg 16 kHz mono WAV
+    conversion, direct numpy float32 PCM decoding bypassing PyAV 19 metadata_errors
+    incompatibility, Silero VAD + faster-whisper word timestamps, pause/WPM/confidence
+    computation) and services/tts.py (browser default + optional Piper CLI).
+  - Added POST /api/v1/interviews/{id}/audio in api/v1/interviews.py and wired
+    pending_audio delivery metrics persistence in services/interview_engine.py so
+    transcript edits score corrected text while retaining original audio metrics.
+  - Added evals/voice_eval/run_voice_eval.py (5 spoken Windows WAV recordings) and
+    tests/unit/test_voice_pipeline.py; recorded measured CPU RTF (0.6613 avg) in README.
+Why Changed  :
+  Enable voice-to-text interview answers with deterministic delivery metrics,
+  transcript confirmation, privacy-first immediate audio deletion, and clean
+  fallback when STT is unavailable (Phase 6).
+Code Effect  :
+  - Audio uploads return transcript + delivery metrics + fallback_to_text flag.
+  - Corrected transcripts submitted to /answers preserve original audio metrics.
