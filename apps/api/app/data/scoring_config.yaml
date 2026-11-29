@@ -1,0 +1,47 @@
+# Configurable scoring weights, delivery thresholds, and bands (Section 11.2 & 11.4)
+delivery:
+  fillers:
+    - "um"
+    - "uh"
+    - "like"
+    - "you know"
+    - "basically"
+    - "actually"
+    - "sort of"
+    - "kind of"
+    - "matlab"
+    - "toh"
+    - "yaani"
+  hedges:
+    - "maybe"
+    - "i think"
+    - "probably"
+    - "i guess"
+    - "not sure"
+    - "perhaps"
+  thresholds:
+    filler_rate_warn: 6.0
+    filler_rate_high: 10.0
+    wpm_min: 90.0
+    wpm_max: 180.0
+    pause_count_long_max: 3
+    hedge_rate_max: 3.0
+    response_latency_s_max: 8.0
+
+aggregation:
+  answer_weights:
+    depth: 0.35
+    clarity: 0.25
+    relevance: 0.20
+    confidence: 0.20
+  text_only_weights:
+    depth: 0.4375
+    clarity: 0.3125
+    relevance: 0.25
+  role_fit_weights:
+    interview_score: 0.70
+    skill_coverage: 0.30
+  bands:
+    strong_min: 80.0
+    good_min: 65.0
+    needs_work_min: 50.0

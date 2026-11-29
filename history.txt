@@ -435,3 +435,32 @@ Code Effect  :
   - Full authenticated text interview lifecycle (auth -> upload -> plan ->
     answers/follow-ups -> history -> cascade delete) runs end-to-end with
     MockProvider and survives app restarts.
+
+[2026-11-29 15:58 +0530] Phase 5 - Judge and evaluator evaluation (Branch: phase-5-judge-eval)
+What Changed :
+  - Added apps/api/app/data/scoring_config.yaml for delivery fillers/hedges,
+    thresholds, rubric weights, and role-fit bands.
+  - Implemented services/delivery_metrics.py (Appendix D deterministic metrics
+    and 1..5 confidence proxy score).
+  - Implemented services/judge.py (no-LLM gate checks for <15 words / gibberish /
+    echo, judge-v1 delimited prompt, exact whitespace-normalized substring
+    evidence check with 1 repair retry & score cap at 3 on unverified evidence,
+    and JUDGE_RUNS multi-run median with 3rd tie-breaker when runs differ > 1).
+  - Implemented services/aggregator.py (Section 11.4 weighted answer score,
+    null-confidence weight redistribution, competency-weighted interview score,
+    skill coverage, and role-fit bands).
+  - Wired background multi-run judge refinement into api/v1/interviews.py and
+    hardened MockProvider against prompt injection, buzzword stuffing, and long
+    empty fluff.
+  - Built 45-pair multi-role calibration dataset (evals/judge_eval/dataset.jsonl),
+    run_eval.py, committed evals/judge_eval/report.md, and added
+    tests/unit/test_judge_and_aggregation.py.
+Why Changed  :
+  Provide a verified, anti-gaming, evidence-grounded rubric evaluator calibrated
+  against dual human ratings before building reports and voice (Phase 5).
+Code Effect  :
+  - Background scoring replaces provisional single-pass scores with multi-run
+    median scores and evidence verification flags.
+  - Note: mock evaluation establishes pipeline targets (Spearman >= 0.89,
+    94.07% within 1 pt, 0 adversarial failures); live remote/local LLM providers
+    should re-run evals/judge_eval/run_eval.py before prod calibration freeze.
