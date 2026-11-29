@@ -13,6 +13,11 @@ export function InterviewRoomPage() {
     queryFn: () => api.getInterview(interviewId),
     enabled: Boolean(interviewId),
   });
+  const privacyQuery = useQuery({
+    queryKey: ["privacy-info"],
+    queryFn: () => api.getPrivacyInfo(),
+    staleTime: 60_000,
+  });
 
   const [currentQuestion, setCurrentQuestion] = useState<QuestionOut | null>(null);
   const [askedCount, setAskedCount] = useState<number>(1);
@@ -24,14 +29,17 @@ export function InterviewRoomPage() {
   const [error, setError] = useState<unknown>(null);
   const [liveFeedback, setLiveFeedback] = useState<AnswerSubmitResponse["feedback"]>(null);
 
-  // Voice capture state
+  // Voice capture and TTS state
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [keepAudio, setKeepAudio] = useState(false);
   const [voiceMessage, setVoiceMessage] = useState("");
+  const [ttsNotice, setTtsNotice] = useState("");
   const [captionsText, setCaptionsText] = useState("");
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     const iv = statusQuery.data;
@@ -52,15 +60,71 @@ export function InterviewRoomPage() {
     return () => window.clearInterval(timer);
   }, [currentQuestion?.id]);
 
-  function handleSpeakQuestion() {
-    if (!currentQuestion) return;
-    setCaptionsText(currentQuestion.text);
+  useEffect(() => {
+    const info = privacyQuery.data;
+    if (info && info.tts_engine === "piper" && !info.piper_available) {
+      setTtsNotice(info.tts_notice);
+    }
+  }, [privacyQuery.data]);
+
+  useEffect(() => {
+    return () => {
+      if (audioElRef.current) {
+        audioElRef.current.pause();
+        audioElRef.current = null;
+      }
+      if (audioUrlRef.current) {
+        URL.revokeObjectURL(audioUrlRef.current);
+        audioUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  function speakViaBrowser(text: string) {
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(currentQuestion.text);
+      const utter = new SpeechSynthesisUtterance(text);
       utter.rate = 1.0;
       window.speechSynthesis.speak(utter);
     }
+  }
+
+  async function handleSpeakQuestion() {
+    if (!currentQuestion) return;
+    setCaptionsText(currentQuestion.text);
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+      audioElRef.current = null;
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+
+    if (privacyQuery.data?.tts_engine === "piper") {
+      try {
+        const res = await api.fetchQuestionAudio(interviewId, currentQuestion.id);
+        if (res.ok) {
+          const url = URL.createObjectURL(res.blob);
+          audioUrlRef.current = url;
+          const audio = new Audio(url);
+          audioElRef.current = audio;
+          setTtsNotice("Playing question audio via local Piper TTS.");
+          audio.onended = () => {
+            if (audioUrlRef.current === url) {
+              URL.revokeObjectURL(url);
+              audioUrlRef.current = null;
+            }
+          };
+          await audio.play();
+          return;
+        }
+        setTtsNotice(res.message);
+      } catch {
+        setTtsNotice("Piper local TTS is not installed or unavailable; using browser SpeechSynthesis fallback.");
+      }
+    }
+    speakViaBrowser(currentQuestion.text);
   }
 
   async function handleStartRecording() {
@@ -254,6 +318,12 @@ export function InterviewRoomPage() {
             <div className="captions-box" role="region" aria-label="Audio captions" aria-live="polite">
               <strong>Audio Caption: </strong>
               {captionsText}
+            </div>
+          ) : null}
+
+          {ttsNotice ? (
+            <div className="banner banner-info" style={{ marginTop: "0.5rem" }} role="status">
+              {ttsNotice}
             </div>
           ) : null}
 

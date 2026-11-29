@@ -1,5 +1,6 @@
 """Interview creation, answer submission, history, and deletion endpoints."""
 
+import inspect
 from pathlib import Path
 
 from fastapi import (
@@ -13,6 +14,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -23,7 +25,7 @@ from app.core.timing import stage_timer
 from app.db.models import Answer, AuditEvent, Interview, Report, Score, User
 from app.db.session import create_db_engine, create_session_factory
 from app.deps import get_app_settings, get_current_user, get_db_session
-from app.llm.base import LLMError
+from app.llm.base import LLMError, PrivacyViolationError
 from app.llm.router import build_llm_router
 from app.schemas.audio import AudioTranscriptResponse
 from app.schemas.interview import (
@@ -51,6 +53,7 @@ from app.services.stt import (
     transcribe_with_faster_whisper,
     validate_and_store_audio,
 )
+from app.services.tts import TTSUnavailableError, synthesize_question_audio
 
 router = APIRouter(prefix="/interviews", tags=["interviews"])
 
@@ -248,7 +251,28 @@ async def upload_audio_answer(
             question_idx=target_q.idx,
             model=settings.stt_model,
         ):
-            tx = transcribe_with_faster_whisper(wav_path, duration_s, settings=settings)
+            resume_skills: list[str] = []
+            if interview.resume is not None and isinstance(interview.resume.profile_json, dict):
+                raw_skills = interview.resume.profile_json.get("skills", [])
+                if isinstance(raw_skills, list):
+                    resume_skills = [str(s) for s in raw_skills]
+            role_topics: list[str] = []
+            try:
+                rp = load_role_profile(interview.role)
+                role_topics = [topic for comp in rp.competencies for topic in comp.topics]
+            except AppError:
+                role_topics = []
+
+            if "resume_skills" in inspect.signature(transcribe_with_faster_whisper).parameters:
+                tx = transcribe_with_faster_whisper(
+                    wav_path,
+                    duration_s,
+                    settings=settings,
+                    resume_skills=resume_skills,
+                    role_topics=role_topics,
+                )
+            else:
+                tx = transcribe_with_faster_whisper(wav_path, duration_s, settings=settings)
             metrics = compute_metrics_from_transcription(tx)
     except AppError:
         stored_path.unlink(missing_ok=True)
@@ -303,6 +327,43 @@ async def upload_audio_answer(
         real_time_factor=tx.real_time_factor,
         audio_retained=keep_audio,
         fallback_to_text=False,
+    )
+
+
+@router.get(
+    "/{interview_id}/questions/{question_id}/audio",
+    responses={200: {"content": {"audio/wav": {}}}},
+)
+def get_question_audio(
+    interview_id: str,
+    question_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
+) -> FileResponse:
+    """Synthesize and disk-cache question WAV audio via local Piper or report 503 fallback."""
+    interview = db.get(Interview, interview_id)
+    if interview is None:
+        raise AppError(404, "INTERVIEW_NOT_FOUND", "Interview not found.")
+    if interview.user_id != current_user.id:
+        raise AppError(403, "FORBIDDEN", "You do not have access to this interview.")
+    target_q = next((q for q in interview.questions if q.id == question_id), None)
+    if target_q is None:
+        raise AppError(404, "QUESTION_NOT_FOUND", "Question not found in this interview.")
+
+    try:
+        wav_path, cache_hit = synthesize_question_audio(target_q.text, settings=settings)
+    except (TTSUnavailableError, PrivacyViolationError) as exc:
+        raise AppError(503, "TTS_UNAVAILABLE", str(exc)) from exc
+
+    return FileResponse(
+        path=str(wav_path),
+        media_type="audio/wav",
+        filename=f"question_{target_q.idx}.wav",
+        headers={
+            "X-TTS-Cache": "hit" if cache_hit else "miss",
+            "X-TTS-Engine": settings.tts_engine,
+        },
     )
 
 

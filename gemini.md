@@ -195,14 +195,15 @@
 
 ## 9. Voice STT & TTS Pipeline
 
-### `apps/api/app/services/stt.py` (Lines 1–255)
-- `validate_and_store_audio` (lines 72–108): enforces `MAX_AUDIO_BYTES` (10 MB) and verifies WebM, WAV, OGG, MP3, FLAC, or M4A `ftyp` magic bytes.
-- `convert_to_16khz_mono_wav` (lines 111–146): invokes system `ffmpeg` (or `imageio-ffmpeg` bundle) to output 16 kHz mono WAV and enforces `MAX_AUDIO_DURATION_S = 180.0`.
-- `_load_16khz_mono_float32` & `transcribe_with_faster_whisper` (lines 158–227): decodes WAV PCM frames straight into `numpy.float32` (bypassing PyAV 19 `metadata_errors` incompatibilities with `faster_whisper.audio.decode_audio`), caches `WhisperModel` per `(stt_model, stt_compute)`, runs Silero VAD (`min_silence_duration_ms=400`), `word_timestamps=True`, `language=None` auto-detect (English/Hinglish), and returns `real_time_factor`.
-- `compute_metrics_from_transcription` (lines 230–255): sums pauses `> 0.7s` out of speaking duration, counts long pauses `> 2.0s`, extracts first-word latency, and delegates to `compute_delivery_metrics`.
+### `apps/api/app/services/stt.py` (Phase 12 Domain-Vocab & Env-Driven STT)
+- `build_stt_domain_prompt` (strips emails, phones, URLs, and address/PII markers while keeping `< 200` tokens): builds `initial_prompt` and `hotwords` dynamically from `ResumeProfile.skills` and role competency topics without ever transmitting personal info.
+- `_load_16khz_mono_float32` & `transcribe_with_faster_whisper`: decodes WAV PCM frames directly into `numpy.float32` (bypassing PyAV `metadata_errors`), caches `WhisperModel` per `(stt_model, stt_device, stt_compute)`, passes `language=stt_language or None`, `beam_size=stt_beam_size`, `condition_on_previous_text=False` (prevents pause loop hallucinations), `initial_prompt`, `hotwords`, Silero VAD (`min_silence_duration_ms=400`), and `word_timestamps=True`.
+- `compute_metrics_from_transcription`: sums pauses `> 0.7s` out of speaking duration, counts long pauses `> 2.0s`, extracts first-word latency, and delegates to `compute_delivery_metrics`.
 
-### `apps/api/app/services/tts.py` (Lines 1–40)
-- Uses browser `SpeechSynthesis` by default (`TTS_ENGINE=browser`); `synthesize_with_piper` runs `piper --output_file` subprocess only when `TTS_ENGINE=piper` and the binary is present.
+### `apps/api/app/services/tts.py` & Question Audio Route
+- `resolve_piper_binary`, `is_piper_available`, and `get_tts_cache_path` store Piper WAVs under `STORAGE_DIR/tts_cache/{sha256(text)}.wav`.
+- `synthesize_question_audio` returns cached audio or runs `PIPER_BIN --model PIPER_MODEL --output_file ...`; `synthesize_with_edge_tts` raises `PrivacyViolationError` whenever `PRIVACY_MODE=local`.
+- `GET /api/v1/interviews/{id}/questions/{question_id}/audio` (`interviews.py`) returns `audio/wav` with `X-TTS-Cache` (`hit`/`miss`) or HTTP `503 TTS_UNAVAILABLE`, handled gracefully in `InterviewRoomPage.tsx` with fallback to `window.speechSynthesis` and visible status notice.
 
 ---
 

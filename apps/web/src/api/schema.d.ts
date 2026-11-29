@@ -252,6 +252,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/interviews/{interview_id}/questions/{question_id}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Question Audio
+         * @description Synthesize and disk-cache question WAV audio via local Piper or report 503 fallback.
+         */
+        get: operations["get_question_audio_api_v1_interviews__interview_id__questions__question_id__audio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/interviews/{interview_id}/finish": {
         parameters: {
             query?: never;
@@ -786,6 +806,10 @@ export interface components {
             show_live_feedback: boolean;
             /** Tts Engine */
             tts_engine: string;
+            /** Piper Available */
+            piper_available: boolean;
+            /** Tts Notice */
+            tts_notice: string;
             /** Max Upload Mb */
             max_upload_mb: number;
             /** Max Pdf Pages */
@@ -1600,6 +1624,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AudioTranscriptResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_question_audio_api_v1_interviews__interview_id__questions__question_id__audio_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "audio/wav": unknown;
                 };
             };
             /** @description Validation Error */
