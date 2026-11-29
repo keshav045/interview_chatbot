@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.core.errors import AppError
-from app.db.models import AuditEvent, Interview, Report, User
+from app.db.models import Answer, AuditEvent, Interview, Report, Score, User
+from app.db.session import create_db_engine, create_session_factory
 from app.deps import get_app_settings, get_current_user, get_db_session
 from app.llm.router import build_llm_router
 from app.schemas.interview import (
@@ -25,14 +26,94 @@ from app.services.interview_engine import (
     get_interview_status,
     submit_answer,
 )
+from app.services.judge import judge_answer_full
+from app.services.role_loader import load_role_profile
 
 router = APIRouter(prefix="/interviews", tags=["interviews"])
 
 
-def _run_background_post_answer(interview_id: str, settings: Settings, done: bool) -> None:
-    """Trigger background full scoring / report generation when hooked in Phases 5 & 7."""
-    del interview_id, settings, done
-    return
+def _run_background_post_answer(
+    interview_id: str, settings: Settings, done: bool, question_id: str | None = None
+) -> None:
+    """Replace provisional single-run score with full multi-run median judge protocol."""
+    del done
+    engine = create_db_engine(settings)
+    factory = create_session_factory(engine)
+    db = factory()
+    try:
+        interview = db.get(Interview, interview_id)
+        if interview is None:
+            return
+        provider = build_llm_router(settings, role="judge")
+        try:
+            role_prof = load_role_profile(interview.role)
+            comp_topics = {c.name: c.topics for c in role_prof.competencies}
+        except AppError:
+            comp_topics = {}
+
+        target_questions = (
+            [q for q in interview.questions if q.id == question_id]
+            if question_id is not None
+            else list(interview.questions)
+        )
+        for q in target_questions:
+            if not q.answers:
+                continue
+            ans: Answer = q.answers[-1]
+            if ans.score is not None and ans.score.run_count >= settings.judge_runs:
+                continue
+            topics = comp_topics.get(q.competency, [q.competency])
+            excerpt = f"Referenced item: {q.resume_ref}" if q.resume_ref else ""
+            (
+                clarity,
+                depth,
+                relevance,
+                evidence_map,
+                strengths,
+                weaknesses,
+                judge_model,
+                prompt_version,
+                run_count,
+                flags,
+            ) = judge_answer_full(
+                question_text=q.text,
+                answer_text=ans.text,
+                expected_topics=topics,
+                resume_excerpt=excerpt,
+                provider=provider,
+                settings=settings,
+            )
+            if ans.score is None:
+                db.add(
+                    Score(
+                        answer_id=ans.id,
+                        clarity=clarity,
+                        depth=depth,
+                        relevance=relevance,
+                        confidence=None,
+                        evidence_json=evidence_map,
+                        strengths=strengths,
+                        weaknesses=weaknesses,
+                        judge_model=judge_model,
+                        prompt_version=prompt_version,
+                        run_count=run_count,
+                        flags_json=flags,
+                    )
+                )
+            else:
+                ans.score.clarity = clarity
+                ans.score.depth = depth
+                ans.score.relevance = relevance
+                ans.score.evidence_json = evidence_map
+                ans.score.strengths = strengths
+                ans.score.weaknesses = weaknesses
+                ans.score.judge_model = judge_model
+                ans.score.prompt_version = prompt_version
+                ans.score.run_count = run_count
+                ans.score.flags_json = flags
+        db.commit()
+    finally:
+        db.close()
 
 
 @router.post("", response_model=InterviewCreateResponse, status_code=status.HTTP_201_CREATED)
@@ -71,7 +152,9 @@ def post_answer(
         provider=provider,
         settings=settings,
     )
-    background_tasks.add_task(_run_background_post_answer, interview_id, settings, resp.done)
+    background_tasks.add_task(
+        _run_background_post_answer, interview_id, settings, resp.done, body.question_id
+    )
     return resp
 
 
