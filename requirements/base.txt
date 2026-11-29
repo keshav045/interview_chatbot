@@ -1,12 +1,13 @@
-# Core application runtime dependencies (API + Legacy Demo)
+# Core InterviewX API runtime dependencies
 fastapi==0.165.0
 uvicorn==0.55.0
 pydantic==2.14.4
 pydantic-settings==2.16.3
+SQLAlchemy==2.1.9
+structlog==26.1.0
 pandas==3.1.1
 numpy==2.5.5
 requests==2.34.2
 python-dotenv==1.2.4
 PyYAML==6.0.4
-streamlit==1.67.0
 livekit-api==2.0.1

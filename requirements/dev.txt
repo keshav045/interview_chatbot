@@ -1,7 +1,9 @@
 -r base.txt
 
-# Testing, linting, and local development tools
+# Testing, linting, type-checking, and local development tools
 pytest==9.2.0
 httpx==0.29.0
 ruff==0.17.6
+mypy==2.4.1
 pre-commit==4.7.0
+streamlit==1.67.0
