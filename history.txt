@@ -316,3 +316,33 @@ Code Effect  :
   - Note: Local Windows host has Python 3.13.7 (no 3.11/3.12 installed) and lacks
     Docker CLI, so `docker compose up` and GitHub Actions remote CI could not be
     executed locally in this environment.
+
+[2026-11-29 15:31 +0530] Phase 1 - Restructure (Branch: phase-1-restructure)
+What Changed :
+  - Created InterviewX target layout under apps/api/app/ (main.py, config.py,
+    deps.py, security.py, api/v1/{health,auth,resumes,interviews,reports}.py,
+    core/{logging,errors,middleware,rate_limit}.py, db/{base,models,session}.py,
+    services/code_executor.py, schemas/common.py), apps/web/, apps/demo/,
+    evals/{judge_eval,resume_eval}/, tests/{unit,integration,e2e}/, docker/.
+  - Moved legacy CodeMentor assets (notebooks/, configs/, dataset/, evaluation/,
+    results/, livekit/, backend/ -> legacy_backend/, build plan PDF) into
+    research/ with research/README.md.
+  - Froze legacy Streamlit app at apps/demo/app.py with apps/demo/README.md.
+  - Renamed gemini.md to docs/LEGACY_CODEMENTOR.md and updated docs/ARCHITECTURE.md.
+  - Implemented pydantic-settings Config (all Section 6.1 vars + prod safety
+    validation for JWT_SECRET, CORS_ORIGINS, PRIVACY_MODE=local, and
+    ENABLE_CODE_EXECUTOR Docker requirement), structlog JSON logging with
+    request_id & PII redaction, standardized {"error": ...} JSON envelope,
+    security response headers, and /healthz + /readyz endpoints.
+  - Replaced obsolete legacy tests/test_api.py and tests/test_settings.py with
+    tests/unit/{test_config,test_health_and_errors,test_code_executor}.py;
+    added structlog, SQLAlchemy, and mypy to requirements/{base,dev}.txt and CI.
+Why Changed  :
+  Establish the clean production package architecture, request tracing, error
+  contract, and strict prod configuration gates for InterviewX (Phase 1).
+Code Effect  :
+  - Running `uvicorn app.main:app` from apps/api serves /healthz and /readyz.
+  - ENV=prod refuses weak/missing JWT_SECRET, wildcard/empty CORS_ORIGINS,
+    ENABLE_CODE_EXECUTOR without Docker (Defect 9 resolved), and non-localhost
+    LLM URLs in PRIVACY_MODE=local.
+  - Legacy CodeMentor code remains intact in research/ and apps/demo/ only.
