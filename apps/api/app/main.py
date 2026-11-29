@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import auth, health, interviews, meta, reports, resumes
+from app.api.v1 import auth, dev, health, interviews, meta, reports, resumes
 from app.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
@@ -60,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_v1.include_router(interviews.router)
     api_v1.include_router(reports.router)
     api_v1.include_router(meta.router)
+    api_v1.include_router(dev.router)
 
     application.include_router(api_v1)
     application.include_router(health.router)

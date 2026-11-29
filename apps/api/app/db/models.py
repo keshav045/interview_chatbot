@@ -164,6 +164,7 @@ class Score(Base):
     evidence_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     strengths: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     weaknesses: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    judge_provider: Mapped[str] = mapped_column(String(64), default="unknown", nullable=False)
     judge_model: Mapped[str] = mapped_column(String(128), nullable=False)
     prompt_version: Mapped[str] = mapped_column(String(32), nullable=False)
     run_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)

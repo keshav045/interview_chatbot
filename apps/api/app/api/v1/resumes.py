@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.core.errors import AppError
 from app.core.rate_limit import get_upload_limit, limiter
+from app.core.timing import stage_timer
 from app.db.models import AuditEvent, Interview, Resume, User
 from app.deps import get_app_settings, get_current_user, get_db_session
 from app.llm.router import build_llm_router
@@ -52,22 +53,23 @@ async def upload_resume(
 ) -> ResumeDetailResponse:
     """Upload PDF/DOCX resume, extract structured profile, and persist to DB."""
     del request
-    content = await file.read()
-    filename = file.filename or "resume.pdf"
-    stored_path, file_type = validate_and_store_upload(filename, content, settings=settings)
+    with stage_timer("upload", provider=settings.resolve_role_provider("interviewer")):
+        content = await file.read()
+        filename = file.filename or "resume.pdf"
+        stored_path, file_type = validate_and_store_upload(filename, content, settings=settings)
 
-    try:
-        pages, raw_text = extract_text_in_subprocess(stored_path, file_type)
-        cleaned = clean_resume_text(raw_text, pages=pages)
-        if len(cleaned.strip()) < 20:
-            raise AppError(
-                422,
-                "UNREADABLE_RESUME",
-                "Could not extract enough text from this file (e.g., scanned PDF without OCR).",
-            )
-    except AppError:
-        stored_path.unlink(missing_ok=True)
-        raise
+        try:
+            pages, raw_text = extract_text_in_subprocess(stored_path, file_type)
+            cleaned = clean_resume_text(raw_text, pages=pages)
+            if len(cleaned.strip()) < 20:
+                raise AppError(
+                    422,
+                    "UNREADABLE_RESUME",
+                    "Could not extract enough text from this file (e.g., scanned PDF without OCR).",
+                )
+        except AppError:
+            stored_path.unlink(missing_ok=True)
+            raise
 
     router_llm = build_llm_router(settings, role="interviewer")
     profile = extract_resume_profile(cleaned, router_llm, settings=settings)

@@ -14,8 +14,9 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.logging import get_logger
+from app.core.timing import stage_timer
 from app.db.models import Answer, AuditEvent, Interview, Question, Report, Score
-from app.llm.base import LLMError, LLMProvider, generate_model
+from app.llm.base import LLMOutputError, LLMProvider, generate_model
 from app.llm.router import build_llm_router
 from app.prompts import load_prompt
 from app.schemas.report import (
@@ -32,7 +33,7 @@ from app.schemas.report import (
 )
 from app.schemas.resume import ResumeProfile
 from app.services.aggregator import aggregate_interview_scores
-from app.services.judge import judge_answer_full
+from app.services.judge import judge_answer_full_detailed
 from app.services.pdf_report import render_report_pdf
 from app.services.role_loader import RoleProfile, load_role_profile
 
@@ -226,18 +227,7 @@ def _ensure_answer_score(
 
     topics = comp_topics.get(q.competency, [q.competency])
     excerpt = f"Referenced item: {q.resume_ref}" if q.resume_ref else ""
-    (
-        clarity,
-        depth,
-        relevance,
-        evidence_map,
-        strengths,
-        weaknesses,
-        judge_model,
-        prompt_version,
-        run_count,
-        flags,
-    ) = judge_answer_full(
+    eval_res = judge_answer_full_detailed(
         question_text=q.text,
         answer_text=ans.text,
         expected_topics=topics,
@@ -251,17 +241,18 @@ def _ensure_answer_score(
 
     score = Score(
         answer_id=ans.id,
-        clarity=clarity,
-        depth=depth,
-        relevance=relevance,
+        clarity=eval_res.clarity,
+        depth=eval_res.depth,
+        relevance=eval_res.relevance,
         confidence=confidence,
-        evidence_json=evidence_map,
-        strengths=strengths,
-        weaknesses=weaknesses,
-        judge_model=judge_model,
-        prompt_version=prompt_version,
-        run_count=run_count,
-        flags_json=flags,
+        evidence_json=eval_res.evidence,
+        strengths=eval_res.strengths,
+        weaknesses=eval_res.weaknesses,
+        judge_provider=eval_res.judge_provider,
+        judge_model=eval_res.judge_model,
+        prompt_version=eval_res.prompt_version,
+        run_count=eval_res.run_count,
+        flags_json=eval_res.flags,
     )
     db.add(score)
     db.flush()
@@ -275,7 +266,7 @@ def _generate_coach_feedback(
     missing_skills: list[str],
     matched_skills: list[str],
     provider: LLMProvider,
-) -> tuple[CoachOutput, str]:
+) -> tuple[CoachOutput, str, str, str]:
     prompt_version, sys_text, user_tpl = load_prompt("coach")
     valid_q_indices = [qb.idx for qb in question_blocks]
     schema_txt = json.dumps(CoachOutput.model_json_schema(), ensure_ascii=True)
@@ -286,8 +277,11 @@ def _generate_coach_feedback(
         {"role": "user", "content": user_msg},
     ]
 
+    last_provider = str(getattr(provider, "provider_name", "unknown"))
+    last_model = str(getattr(provider, "model", getattr(provider, "model_name", "unknown")))
+
     try:
-        coach_out, _ = generate_model(
+        coach_out, llm_res = generate_model(
             CoachOutput,
             provider,
             messages,
@@ -295,6 +289,8 @@ def _generate_coach_feedback(
             max_tokens=900,
             prompt_version=prompt_version,
         )
+        last_provider = llm_res.provider
+        last_model = llm_res.model
         errors = validate_coach_output(
             coach_out,
             valid_q_indices=valid_q_indices,
@@ -302,7 +298,7 @@ def _generate_coach_feedback(
             matched_skills=matched_skills,
         )
         if not errors:
-            return coach_out, prompt_version
+            return coach_out, prompt_version, last_provider, last_model
 
         repair_prompt = (
             "Validation rejected items: "
@@ -310,7 +306,7 @@ def _generate_coach_feedback(
             + ". Rewrite so EVERY strength, gap, and action_item explicitly cites a question index (like Q1) "
             "or a matched/missing skill, with no generic advice."
         )
-        coach_out, _ = generate_model(
+        coach_out, llm_res = generate_model(
             CoachOutput,
             provider,
             [
@@ -322,17 +318,24 @@ def _generate_coach_feedback(
             max_tokens=900,
             prompt_version=prompt_version,
         )
+        last_provider = llm_res.provider
+        last_model = llm_res.model
         if not validate_coach_output(
             coach_out,
             valid_q_indices=valid_q_indices,
             missing_skills=missing_skills,
             matched_skills=matched_skills,
         ):
-            return coach_out, prompt_version
-    except LLMError as exc:
-        _logger.warning("coach_generation_failed", reason=str(exc))
+            return coach_out, prompt_version, last_provider, last_model
+    except LLMOutputError as exc:
+        _logger.warning("coach_schema_failed", reason=str(exc))
 
-    return _build_fallback_coach(question_blocks, missing_skills, matched_skills), prompt_version
+    return (
+        _build_fallback_coach(question_blocks, missing_skills, matched_skills),
+        prompt_version,
+        last_provider,
+        last_model,
+    )
 
 
 def get_report_pdf_path(settings: Settings, interview_id: str) -> Path:
@@ -380,147 +383,186 @@ def build_and_store_report(
     )
 
     llm_judge = provider or build_llm_router(cfg, role="judge")
-
-    questions = sorted(interview.questions, key=lambda q: q.idx)
-    scored_questions: list[dict[str, Any]] = []
-    question_blocks: list[ReportQuestionBlock] = []
-    wpm_vals: list[float] = []
-    filler_vals: list[float] = []
-    hedge_vals: list[float] = []
-    long_pauses_total = 0
-
-    judge_models: list[str] = []
-    prompt_versions: list[str] = []
-    run_counts: list[int] = []
-
-    for q in questions:
-        if not q.answers:
-            continue
-        ans: Answer = q.answers[-1]
-        score = _ensure_answer_score(db, q, ans, comp_topics, llm_judge, cfg)
-
-        judge_models.append(score.judge_model)
-        prompt_versions.append(score.prompt_version)
-        run_counts.append(score.run_count)
-
-        scored_questions.append(
-            {
-                "idx": q.idx,
-                "type": q.type,
-                "competency": q.competency,
-                "clarity": score.clarity,
-                "depth": score.depth,
-                "relevance": score.relevance,
-                "confidence": score.confidence,
-            }
-        )
-
-        if isinstance(ans.delivery_json, dict) and ans.delivery_json:
-            wpm_vals.append(float(ans.delivery_json.get("words_per_minute", 0.0)))
-            filler_vals.append(float(ans.delivery_json.get("filler_rate", 0.0)))
-            hedge_vals.append(float(ans.delivery_json.get("hedge_rate", 0.0)))
-            long_pauses_total += int(ans.delivery_json.get("pause_count_long", 0))
-
-        clean_ans = " ".join(ans.text.split())
-        excerpt = clean_ans if len(clean_ans) <= 220 else clean_ans[:217].rstrip() + "..."
-        topics = comp_topics.get(q.competency, [q.competency])
-
-        question_blocks.append(
-            ReportQuestionBlock(
-                idx=q.idx,
-                type=q.type,
-                competency=q.competency,
-                question=q.text,
-                answer_excerpt=excerpt,
-                scores=ReportQuestionScores(
-                    clarity=score.clarity,
-                    depth=score.depth,
-                    relevance=score.relevance,
-                    confidence=score.confidence,
-                ),
-                evidence={str(k): str(v) for k, v in (score.evidence_json or {}).items() if v},
-                strengths=[str(x) for x in (score.strengths or [])],
-                weaknesses=[str(x) for x in (score.weaknesses or [])],
-                flags=[str(x) for x in (score.flags_json or [])],
-                better_answer_outline=_build_better_answer_outline(
-                    q.competency,
-                    topics,
-                    [str(x) for x in (score.weaknesses or [])],
-                    q.resume_ref,
-                ),
-            )
-        )
-
-    agg = aggregate_interview_scores(scored_questions, profile, role_prof)
-    overall = ReportOverall.model_validate(agg["overall"])
-    dimensions = ReportDimensions.model_validate(agg["dimensions"])
-    skills = ReportSkills.model_validate(agg["skills"])
-
-    delivery: ReportDelivery | None = None
-    if interview.mode == "voice" or wpm_vals:
-        if wpm_vals:
-            delivery = ReportDelivery(
-                avg_wpm=round(statistics.mean(wpm_vals), 2),
-                filler_rate=round(statistics.mean(filler_vals), 2),
-                long_pauses=long_pauses_total,
-                hedge_rate=round(statistics.mean(hedge_vals), 2),
-            )
-        elif interview.mode == "voice":
-            delivery = ReportDelivery(avg_wpm=0.0, filler_rate=0.0, long_pauses=0, hedge_rate=0.0)
-
-    coach_input = {
-        "role": {"id": role_prof.id, "title": role_prof.title, "level": interview.level},
-        "overall": overall.model_dump(),
-        "dimensions": dimensions.model_dump(),
-        "skills": skills.model_dump(),
-        "delivery": delivery.model_dump() if delivery is not None else None,
-        "questions": [
-            {
-                "idx": qb.idx,
-                "type": qb.type,
-                "competency": qb.competency,
-                "scores": qb.scores.model_dump(),
-                "evidence": qb.evidence,
-                "strengths": qb.strengths,
-                "weaknesses": qb.weaknesses,
-            }
-            for qb in question_blocks
-        ],
-    }
-
-    coach_out, coach_prompt_version = _generate_coach_feedback(
-        payload_input=coach_input,
-        question_blocks=question_blocks,
-        missing_skills=skills.missing,
-        matched_skills=skills.matched,
-        provider=llm_judge,
+    state_meta = dict(interview.settings_json or {})
+    interviewer_provider = str(
+        state_meta.get("interviewer_provider") or cfg.resolve_role_provider("interviewer")
+    )
+    interviewer_model = str(
+        state_meta.get("interviewer_model") or cfg.resolve_role_model("interviewer")
     )
 
-    payload = ReportPayload(
-        interview_id=interview.id,
-        role=interview.role,
-        role_title=role_prof.title,
-        level=interview.level,
-        generated_at=datetime.now(timezone.utc),
-        mode=interview.mode,
-        overall=overall,
-        dimensions=dimensions,
-        questions=question_blocks,
-        delivery=delivery,
-        skills=skills,
-        strengths=coach_out.strengths[:3],
-        gaps=coach_out.gaps[:3],
-        action_plan=sorted(coach_out.action_plan, key=lambda item: item.day),
-        meta=ReportMeta(
-            judge_model=judge_models[0] if judge_models else (cfg.llm_model_judge or cfg.llm_provider),
-            prompt_version=prompt_versions[0] if prompt_versions else "judge-v1",
-            judge_runs=max(run_counts) if run_counts else cfg.judge_runs,
-            coach_prompt_version=coach_prompt_version,
-        ),
-    )
+    with stage_timer(
+        "report",
+        interview_id=interview_id,
+        provider=str(getattr(llm_judge, "provider_name", cfg.resolve_role_provider("judge"))),
+        model=cfg.resolve_role_model("judge"),
+    ):
+        questions = sorted(interview.questions, key=lambda q: q.idx)
+        scored_questions: list[dict[str, Any]] = []
+        question_blocks: list[ReportQuestionBlock] = []
+        wpm_vals: list[float] = []
+        filler_vals: list[float] = []
+        hedge_vals: list[float] = []
+        long_pauses_total = 0
 
-    pdf_path = get_report_pdf_path(cfg, interview.id)
-    render_report_pdf(payload, pdf_path)
+        judge_providers: list[str] = []
+        judge_models: list[str] = []
+        prompt_versions: list[str] = []
+        run_counts: list[int] = []
+
+        for q in questions:
+            if not q.answers:
+                continue
+            ans: Answer = q.answers[-1]
+            score = _ensure_answer_score(db, q, ans, comp_topics, llm_judge, cfg)
+
+            judge_providers.append(score.judge_provider)
+            judge_models.append(score.judge_model)
+            prompt_versions.append(score.prompt_version)
+            run_counts.append(score.run_count)
+
+            scored_questions.append(
+                {
+                    "idx": q.idx,
+                    "type": q.type,
+                    "competency": q.competency,
+                    "clarity": score.clarity,
+                    "depth": score.depth,
+                    "relevance": score.relevance,
+                    "confidence": score.confidence,
+                }
+            )
+
+            if isinstance(ans.delivery_json, dict) and ans.delivery_json:
+                wpm_vals.append(float(ans.delivery_json.get("words_per_minute", 0.0)))
+                filler_vals.append(float(ans.delivery_json.get("filler_rate", 0.0)))
+                hedge_vals.append(float(ans.delivery_json.get("hedge_rate", 0.0)))
+                long_pauses_total += int(ans.delivery_json.get("pause_count_long", 0))
+
+            clean_ans = " ".join(ans.text.split())
+            excerpt = clean_ans if len(clean_ans) <= 220 else clean_ans[:217].rstrip() + "..."
+            topics = comp_topics.get(q.competency, [q.competency])
+
+            question_blocks.append(
+                ReportQuestionBlock(
+                    idx=q.idx,
+                    type=q.type,
+                    competency=q.competency,
+                    question=q.text,
+                    answer_excerpt=excerpt,
+                    scores=ReportQuestionScores(
+                        clarity=score.clarity,
+                        depth=score.depth,
+                        relevance=score.relevance,
+                        confidence=score.confidence,
+                    ),
+                    evidence={str(k): str(v) for k, v in (score.evidence_json or {}).items() if v},
+                    strengths=[str(x) for x in (score.strengths or [])],
+                    weaknesses=[str(x) for x in (score.weaknesses or [])],
+                    flags=[str(x) for x in (score.flags_json or [])],
+                    better_answer_outline=_build_better_answer_outline(
+                        q.competency,
+                        topics,
+                        [str(x) for x in (score.weaknesses or [])],
+                        q.resume_ref,
+                    ),
+                )
+            )
+
+        agg = aggregate_interview_scores(scored_questions, profile, role_prof)
+        overall = ReportOverall.model_validate(agg["overall"])
+        dimensions = ReportDimensions.model_validate(agg["dimensions"])
+        skills = ReportSkills.model_validate(agg["skills"])
+
+        delivery: ReportDelivery | None = None
+        if interview.mode == "voice" or wpm_vals:
+            if wpm_vals:
+                delivery = ReportDelivery(
+                    avg_wpm=round(statistics.mean(wpm_vals), 2),
+                    filler_rate=round(statistics.mean(filler_vals), 2),
+                    long_pauses=long_pauses_total,
+                    hedge_rate=round(statistics.mean(hedge_vals), 2),
+                )
+            elif interview.mode == "voice":
+                delivery = ReportDelivery(avg_wpm=0.0, filler_rate=0.0, long_pauses=0, hedge_rate=0.0)
+
+        coach_input = {
+            "role": {"id": role_prof.id, "title": role_prof.title, "level": interview.level},
+            "overall": overall.model_dump(),
+            "dimensions": dimensions.model_dump(),
+            "skills": skills.model_dump(),
+            "delivery": delivery.model_dump() if delivery is not None else None,
+            "questions": [
+                {
+                    "idx": qb.idx,
+                    "type": qb.type,
+                    "competency": qb.competency,
+                    "scores": qb.scores.model_dump(),
+                    "evidence": qb.evidence,
+                    "strengths": qb.strengths,
+                    "weaknesses": qb.weaknesses,
+                }
+                for qb in question_blocks
+            ],
+        }
+
+        coach_out, coach_prompt_version, coach_provider, _coach_model = _generate_coach_feedback(
+            payload_input=coach_input,
+            question_blocks=question_blocks,
+            missing_skills=skills.missing,
+            matched_skills=skills.matched,
+            provider=llm_judge,
+        )
+
+        llm_judge_provs = [p for p in judge_providers if p and p != "rule-gate"]
+        resolved_judge_provider = (
+            "mock"
+            if "mock" in llm_judge_provs
+            else (llm_judge_provs[0] if llm_judge_provs else coach_provider)
+        )
+        llm_judge_models = [m for m in judge_models if m and m != "rule-gate"]
+        resolved_judge_model = (
+            llm_judge_models[0] if llm_judge_models else cfg.resolve_role_model("judge")
+        )
+        used_mock = bool(
+            state_meta.get("used_mock_interviewer")
+            or interviewer_provider == "mock"
+            or coach_provider == "mock"
+            or "mock" in judge_providers
+        )
+
+        payload = ReportPayload(
+            interview_id=interview.id,
+            role=interview.role,
+            role_title=role_prof.title,
+            level=interview.level,
+            generated_at=datetime.now(timezone.utc),
+            mode=interview.mode,
+            overall=overall,
+            dimensions=dimensions,
+            questions=question_blocks,
+            delivery=delivery,
+            skills=skills,
+            strengths=coach_out.strengths[:3],
+            gaps=coach_out.gaps[:3],
+            action_plan=sorted(coach_out.action_plan, key=lambda item: item.day),
+            mock_warning=(
+                "Generated with the mock provider - not a real evaluation" if used_mock else None
+            ),
+            meta=ReportMeta(
+                judge_provider=resolved_judge_provider,
+                judge_model=resolved_judge_model,
+                interviewer_provider=interviewer_provider,
+                interviewer_model=interviewer_model,
+                prompt_version=prompt_versions[0] if prompt_versions else "judge-v1",
+                judge_runs=max(run_counts) if run_counts else cfg.judge_runs,
+                coach_prompt_version=coach_prompt_version,
+                used_mock=used_mock,
+            ),
+        )
+
+        pdf_path = get_report_pdf_path(cfg, interview.id)
+        render_report_pdf(payload, pdf_path)
 
     report_row = Report(
         interview_id=interview.id,

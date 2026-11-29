@@ -4,7 +4,7 @@ import json
 import re
 from typing import Literal, cast
 
-from app.llm.base import LLMError, LLMProvider, generate_model
+from app.llm.base import LLMError, LLMProvider, LLMUnavailableError, generate_model
 from app.prompts import load_prompt
 from app.schemas.interview import QuestionPlanBatch, QuestionPlanItem
 from app.schemas.resume import ResumeProfile
@@ -203,6 +203,8 @@ def plan_interview_questions(
             if batch.questions:
                 llm_items = batch.questions
                 break
+        except LLMUnavailableError:
+            raise
         except LLMError:
             continue
 

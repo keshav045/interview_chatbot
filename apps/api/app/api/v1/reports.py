@@ -57,6 +57,13 @@ def get_interview_report(
             "Finish or complete all interview questions before requesting the report.",
         )
 
+    if interview.status == "failed":
+        raise AppError(
+            503,
+            "LLM_UNAVAILABLE",
+            "Evaluation failed because the configured LLM provider could not complete scoring.",
+        )
+
     if interview.status == "scoring":
         pending = ReportPendingResponse(interview_id=interview.id, status="scoring")
         return JSONResponse(status_code=202, content=pending.model_dump(mode="json"))
@@ -103,6 +110,13 @@ def get_interview_report_pdf(
             409,
             "INTERVIEW_NOT_FINISHED",
             "Finish or complete all interview questions before downloading the PDF report.",
+        )
+
+    if interview.status == "failed":
+        raise AppError(
+            503,
+            "LLM_UNAVAILABLE",
+            "Evaluation failed because the configured LLM provider could not complete scoring.",
         )
 
     if interview.status == "scoring":

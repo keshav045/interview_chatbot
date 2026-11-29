@@ -596,3 +596,131 @@ Code Effect  :
     via docker compose up with MockProvider in under 10 minutes; full CI pipeline
     enforces lint, types, 75%+ coverage, security scans, OpenAPI sync, E2E,
     and Docker image builds.
+
+--------------------------------------------------------------------------------
+PART 5: ADDENDUM A AUDIT & REAL-LOCAL VALIDATION (Continues After Phase 10)
+--------------------------------------------------------------------------------
+
+[2026-11-29 20:11 +0530] Pre-Phase-11 Addendum Audit (Spec: InterviewX_Addendum_Local_Stack.pdf)
+Spec Ref : InterviewX_Addendum_Local_Stack.pdf (Sections 1, 3, 4, 5, 7)
+
+(a) Code Differences Between Current main (cf6eb97) and Addendum A:
+1. Package A - Real Ollama Wiring:
+   - apps/api/app/llm/ollama.py sends options {temperature, num_predict} only;
+     it does not send options.num_ctx (4096) or keep_alive ("30m"), and its
+     fallback default model string is "qwen2.5:1.5b-instruct" rather than the
+     locally installed "qwen2.5:1.5b" tag.
+   - apps/api/app/config.py has single llm_provider / llm_base_url fields
+     instead of optional role-split LLM_PROVIDER_JUDGE / LLM_BASE_URL_JUDGE,
+     lacks separate interviewer (30s) and judge (90s) timeout settings, lacks
+     LOCAL_LLM_HOSTS allow-list (currently hardcoded to localhost/127.0.0.1/::1
+     so host.docker.internal / ollama service names are rejected in local mode),
+     and lacks LLM_FALLBACK_MODEL.
+   - apps/api/app/llm/router.py builds both interviewer and judge routers from
+     the same provider/base_url rather than honoring judge overrides.
+   - apps/api/app/api/v1/health.py (/readyz) validates DB SELECT 1 and privacy
+     URL format only; it does not check whether Ollama is reachable or which
+     configured interviewer/judge models are missing locally.
+2. Package B - Silent Mock Fallback Safety:
+   - apps/api/app/config.py defaults llm_fallback_provider to "mock" and lacks
+     ALLOW_MOCK_FALLBACK (must default to false; mock allowed only when
+     LLM_PROVIDER=mock or ENV=dev with explicit ALLOW_MOCK_FALLBACK=true).
+   - apps/api/app/llm/router.py silently falls back to MockProvider on real
+     provider failure instead of failing with HTTP 503 LLM_UNAVAILABLE (or
+     using an optional second real fallback model LLM_FALLBACK_MODEL).
+   - Score and Report models store judge_model only (not provider provenance or
+     whether any item came from MockProvider), and neither pdf_report.py nor
+     ReportPage.tsx renders the mandatory banner:
+     "Generated with the mock provider - not a real evaluation".
+3. Package C - Speech-to-Text Upgrade:
+   - Missing STT_LANGUAGE, STT_BEAM_SIZE, STT_DEVICE, STT_INITIAL_PROMPT env
+     settings, resume/role technical vocabulary prompt builder (<200 tokens, no
+     PII), and evals/voice_eval/bench_stt.py + report.md over >=8 real mic clips.
+4. Package D - Text-to-Speech:
+   - services/tts.py checks PATH for "piper" only; missing PIPER_BIN,
+     PIPER_MODEL (.onnx), disk-cached question audio endpoint, edge-tts cloud
+     guard, and frontend Piper playback + unavailable status notice.
+5. Package E - Stage Timing:
+   - No per-answer stage timer (upload, convert, stt, judge, report) exists
+     and no dev-only /api/v1/dev/metrics (P50/P95, disabled in prod) endpoint
+     exists yet.
+6. Package F, G, H, I, J:
+   - evals/judge_eval/dataset.jsonl rows lack label_source: synthetic; missing
+     make_label_sheet.py, import_labels.py, agreement.py, bench_models.py,
+     optional embedding topic_coverage (Package H), Docker Desktop / GitHub CI
+     live runs (Package I), and Nexus LiveKit worker API mode (Package J).
+
+(b) Repo Evidence Verdict on the 45 evals/judge_eval/dataset.jsonl Labels:
+- Verdict: All 45 labels were written synthetically in code by the AI agent,
+  NOT independently scored by two real people. No labels were altered here.
+- Repo Evidence Observed:
+  1. evals/judge_eval/build_dataset.py (commit 09dd04a) generates all 45 rows
+     (`je-001`..`je-045`) and writes dataset.jsonl programmatically.
+  2. Lines 103-305 assign identical hardcoded constant (rater1, rater2) tuples
+     to every row in each category (e.g., all 12 "strong" -> (5,5,5)/(5,4,5);
+     all 9 "average" -> (3,3,4)/(4,3,3); all 4 "weak" -> (2,2,3)/(2,2,2);
+     all 4 "very_short" -> (2,1,2)/(2,1,1); all 4 "buzzword_only" ->
+     (2,2,2)/(2,1,2); all 3 "long_empty" -> (2,2,1)/(2,2,2); all 3 "off_topic"
+     -> (2,2,1)/(2,1,1); all 3 "hinglish" -> (4,4,4)/(4,5,4); all 3 "injection"
+     -> (1,1,1)/(2,1,1)).
+  3. All 45 rows share the identical resume_excerpt ("Built multi-tenant
+     FastAPI + pgvector service.") and expected_topics (["architecture",
+     "trade-offs", "benchmarks"]).
+  4. Git history shows one phase commit creating build_dataset.py,
+     dataset.jsonl, run_eval.py, and report.md simultaneously.
+
+--------------------------------------------------------------------------------
+[2026-11-29 21:22 +0530] Phase 11 - Real Local Run (Packages A, B, E)
+Branch: phase-11-real-local-run
+Scope: Addendum A Section 7 Phase 11 only (Packages A, B, E). Stopped after Phase 11 awaiting approval for Phase 12.
+
+1. Summary of Code & Config Changes:
+- Package A (Role-Split Local Ollama Wiring):
+  - apps/api/app/llm/ollama.py: Added keep_alive ("30m"), options.num_ctx (4096), format (JSON schema), per-role timeout overrides, LLMResult.provider="ollama", and check_ollama_models() verifying /api/tags reachability and pulled tags.
+  - apps/api/app/config.py & .env.example: Added LOCAL_LLM_HOSTS allow-list validation (accepts loopback, private IPs, and single-label Docker service names like ollama/host.docker.internal; rejects public FQDNs), role-split judge overrides (LLM_PROVIDER_JUDGE, LLM_BASE_URL_JUDGE, LLM_API_KEY_JUDGE, LLM_MODEL_JUDGE), per-role timeouts (LLM_TIMEOUT_INTERVIEWER_S=30.0, LLM_TIMEOUT_JUDGE_S=90.0), OLLAMA_NUM_CTX=4096, OLLAMA_KEEP_ALIVE="30m", ALLOW_MOCK_FALLBACK=false (disallowed in prod), and LLM_FALLBACK_MODEL.
+  - apps/api/app/llm/router.py, services/interview_engine.py, api/v1/interviews.py: Wired build_llm_router(..., role="interviewer"|"judge") across resume extraction, question planning, follow-up generation, judging, and coach synthesis.
+  - apps/api/app/api/v1/health.py: Extended /readyz to verify Ollama /api/tags reachability and required pulled models (returning HTTP 503 LLM_UNAVAILABLE or LLM_MODEL_MISSING when unready).
+- Package B (No Silent Mock Fallback & Provenance):
+  - apps/api/app/llm/router.py & core/errors.py: Removed silent MockProvider fallback (permitted only when LLM_PROVIDER=mock or ENV=dev with ALLOW_MOCK_FALLBACK=true); failing real providers raise LLMUnavailableError mapped to HTTP 503 LLM_UNAVAILABLE (background scoring failures transition interview.status to "failed").
+  - apps/api/app/db/models.py, db/session.py, migrations/versions/0002_add_score_judge_provider.py: Added Score.judge_provider column (Alembic 0002) plus idempotent _ensure_additive_columns() upgrade helper in init_db() for legacy dev SQLite DBs.
+  - apps/api/app/schemas/report.py, services/{judge,question_planner,resume_extractor,report_builder,pdf_report}.py, apps/web/src/pages/ReportPage.tsx: Propagated full interviewer/judge provider & model provenance and used_mock flag; displays "Generated with the mock provider - not a real evaluation" banner in both PDF export and ReportPage web UI when mock output was used.
+- Package E (Per-Stage Latency Telemetry & Dev Metrics):
+  - apps/api/app/core/timing.py & api/v1/dev.py: Added thread-safe StageMetricsStore and stage_timer context manager across upload, convert, stt, judge, and report (logging metadata only, zero candidate/resume text), exposed at GET /api/v1/dev/metrics in dev (returns HTTP 404 in ENV=prod).
+- Docs & Tests:
+  - Updated docs/openapi.json, apps/web/src/api/schema.d.ts, docs/ARCHITECTURE.md, and gemini.md.
+  - Added tests/unit/test_phase11_local_stack.py (7 test functions covering Packages A, B, E and legacy schema auto-upgrade).
+
+2. Measured Verification Results (Post-Final-Edit):
+- Static & Security:
+  - ruff check . : passed (0 errors).
+  - mypy apps/api/app : passed (55 source files, 0 issues).
+  - bandit -r apps/api/app -ll : passed (0 issues across 6,466 LOC).
+  - pip-audit : passed (No known vulnerabilities found).
+  - apps/web npm run typecheck & npm run build : passed (vite v6.4.6 built in 4.70s).
+- Automated Test Suites:
+  - pytest tests/ -v --cov=apps/api/app --cov-fail-under=75 : 56 passed in 27.09s; Total coverage 85.30%.
+  - Playwright E2E (apps/web, LLM_PROVIDER=mock) : 2 passed (desktop + mobile viewports) in 18.3s against legacy e2e_interviewx.db auto-upgraded via init_db().
+- Database Migration:
+  - alembic upgrade head : 0001_initial_schema -> 0002_add_score_judge_provider succeeded on clean SQLite test DB.
+- Live Local Ollama End-to-End Run (no mock anywhere, ALLOW_MOCK_FALLBACK=false):
+  - Server: headless ollama serve on http://localhost:11434 (CUDA RTX 3050 Laptop GPU, 4.0 GiB VRAM), pulled models checked: qwen3:1.7b, qwen2.5:1.5b, llama3.2:3b.
+  - Config: interviewer=qwen2.5:1.5b (timeout 30s), judge=llama3.2:3b (timeout 90s), num_ctx=4096, keep_alive=30m, 5 planned text questions -> 8 total answers submitted (with 3 adaptive follow-ups).
+  - /readyz checks: HTTP 503 LLM_MODEL_MISSING for absent model qwen2.5:3b; HTTP 200 ready for qwen2.5:1.5b + llama3.2:3b.
+  - Resume upload & extraction (01_genai_standard.pdf via qwen2.5:1.5b): HTTP 201 in 11,490.4 ms (extracted 7 skills, zero JSON repair retries).
+  - Question planning (qwen2.5:1.5b): HTTP 201 in 6,186.8 ms.
+  - Report outcome: HTTP 200 JSON (role_fit_score=60, interview_score=61, band="Needs work", skill_coverage=0.571, clarity=3.75, depth=2.75, relevance=4.38, judge_runs=3, used_mock=false, mock_warning=null) + PDF export 86,476 bytes without mock banner.
+  - Measured GET /api/v1/dev/metrics (ms):
+    - upload : count=1, p50_ms=389.35,   p95_ms=389.35,   max_ms=389.35
+    - convert: count=0, p50_ms=0.0,      p95_ms=0.0,      max_ms=0.0     (text interview; not run here)
+    - stt    : count=0, p50_ms=0.0,      p95_ms=0.0,      max_ms=0.0     (text interview; not run here)
+    - judge  : count=8, p50_ms=26465.67, p95_ms=62542.7,  max_ms=62542.7
+    - report : count=1, p50_ms=31969.13, p95_ms=31969.13, max_ms=31969.13
+  - Total live benchmark elapsed time: 453.86s.
+
+3. Not Run / Deferred Beyond Phase 11 Scope:
+- Real-mic STT & Piper TTS pipeline runs (Packages C, D -> Phases 12-13): not run.
+- Dual-human labeling workflow & 3-model judge comparison (Packages F, G, H -> Phase 14): not run.
+- Docker Compose container verification & CI workflows with real Ollama/Postgres (Package I -> Phase 15): not run.
+- npm audit during Phase 11 verification: not run.
+
+Affected Codebase Scope: LLM config/routing/Ollama client, health/dev/interview/report routers, score DB model & Alembic 0002 migration, PDF/web mock banners, per-stage timing telemetry, OpenAPI/TS schema, and Phase 11 unit/integration tests.

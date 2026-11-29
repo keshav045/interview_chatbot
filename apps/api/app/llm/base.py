@@ -31,6 +31,10 @@ class LLMOutputError(LLMError):
     """Raised when LLM output fails JSON parsing or Pydantic validation after repair."""
 
 
+class LLMUnavailableError(LLMError):
+    """Raised when configured LLM provider fails and no real fallback succeeds."""
+
+
 class PrivacyViolationError(LLMError):
     """Raised when PRIVACY_MODE=local blocks a non-localhost LLM call."""
 
@@ -40,6 +44,7 @@ class LLMResult(BaseModel):
 
     text: str
     model: str
+    provider: str = "unknown"
     usage: dict[str, int] = {}
     latency_ms: float = 0.0
 
@@ -54,7 +59,7 @@ class LLMProvider(Protocol):
         json_schema: dict[str, Any] | None = None,
         temperature: float = 0.0,
         max_tokens: int = 800,
-        timeout_s: float = 30.0,
+        timeout_s: float | None = None,
     ) -> LLMResult:
         """Generate text or JSON matching optional schema from chat messages."""
         ...
@@ -80,7 +85,7 @@ def generate_model(
     *,
     temperature: float = 0.0,
     max_tokens: int = 800,
-    timeout_s: float = 30.0,
+    timeout_s: float | None = None,
     prompt_version: str = "v1",
     request_id: str = "-",
 ) -> tuple[T, LLMResult]:
@@ -102,6 +107,7 @@ def generate_model(
         logger.info(
             "llm_structured_success",
             request_id=request_id,
+            provider=result.provider,
             model=result.model,
             prompt_version=prompt_version,
             prompt_chars=prompt_chars,
