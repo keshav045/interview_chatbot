@@ -47,6 +47,7 @@ class LLMResult(BaseModel):
     provider: str = "unknown"
     usage: dict[str, int] = {}
     latency_ms: float = 0.0
+    repaired: bool = False
 
 
 class LLMProvider(Protocol):
@@ -86,11 +87,12 @@ def generate_model(
     temperature: float = 0.0,
     max_tokens: int = 800,
     timeout_s: float | None = None,
+    use_json_schema: bool = True,
     prompt_version: str = "v1",
     request_id: str = "-",
 ) -> tuple[T, LLMResult]:
     """Generate and validate JSON output against a Pydantic model, with one repair retry."""
-    schema = model_cls.model_json_schema()
+    schema = model_cls.model_json_schema() if use_json_schema else None
     prompt_chars = _message_char_count(messages)
 
     result = provider.generate(
@@ -104,6 +106,7 @@ def generate_model(
     try:
         cleaned = extract_json_payload(result.text)
         parsed = model_cls.model_validate_json(cleaned)
+        result.repaired = False
         logger.info(
             "llm_structured_success",
             request_id=request_id,
@@ -138,6 +141,7 @@ def generate_model(
         try:
             cleaned_retry = extract_json_payload(retry_result.text)
             parsed_retry = model_cls.model_validate_json(cleaned_retry)
+            retry_result.repaired = True
             logger.info(
                 "llm_structured_success",
                 request_id=request_id,

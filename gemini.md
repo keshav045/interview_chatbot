@@ -182,10 +182,11 @@
 - Defines Hinglish/English fillers (`um`, `uh`, `like`, `matlab`, `toh`, `yaani`, etc.), hedges (`maybe`, `i think`, etc.), delivery penalty thresholds (`filler_rate_warn=6.0`, `filler_rate_high=10.0`, `wpm_min=90`, `wpm_max=180`, `pause_count_long_max=3`, `hedge_rate_max=3.0`, `response_latency_s_max=8.0`), rubric weights, and readiness bands (`>=80` Strong, `>=65` Good minor gaps, `>=50` Needs work, `<50` Not ready yet).
 - `compute_delivery_metrics` starts confidence at `5`, subtracts penalties per threshold, and floors at `1` (`None` when `include_confidence=False`).
 
-### `apps/api/app/services/judge.py` (Lines 1–332)
-- `run_answer_gate_checks` (lines 70–87): no-LLM rejection for `"echo"` (Jaccard `>= 0.85` to question), `"too_short"` (`< 15` tokens), and `"gibberish"` (`_is_gibberish` checks vowel presence, consonant runs, common token hits).
-- `_verify_evidence_and_cap` & `_judge_once` (lines 90–185): normalizes whitespace/case to check every evidence quote is an exact substring of the answer; triggers 1 repair retry if any quote fails; otherwise flags `"evidence_unverified"` and caps affected dimensions at `3`.
-- `judge_answer_full` (lines 237–332): runs `JUDGE_RUNS` (default 2) evaluations, runs a 3rd tie-breaker if run 1 and run 2 differ by `> 1` point on any dimension, and returns medians + representative evidence.
+### `apps/api/app/services/judge.py` & `topic_coverage.py` (Phase 14 Validation & Package H)
+- `run_answer_gate_checks`: no-LLM rejection for `"echo"` (Jaccard `>= 0.85` to question), `"too_short"` (`< 15` tokens), and `"gibberish"`.
+- `_verify_evidence_and_cap`, `_apply_evidence_caps`, & `_judge_once`: normalizes whitespace/case to check every evidence quote is an exact substring of the answer; triggers 1 repair retry if any quote fails; otherwise flags `"evidence_unverified"` and caps affected dimensions at `3`. Supports optional train-only `<anchor_examples>`, single-dimension prompts (`judge_per_dimension`), JSON-schema toggle (`judge_use_json_schema`), and `first_try_valid` tracking (`LLMResult.repaired`).
+- `topic_coverage.py` (`compute_topic_coverage`, `ollama_embed_texts`, `cosine_similarity`): optional Package H embedding feature (`ENABLE_TOPIC_COVERAGE=false` by default, `OLLAMA_EMBED_MODEL=nomic-embed-text`, threshold `0.45`) passing `<topic_coverage>` / `<missing_topics>` and applying the `coverage < 0.2 -> depth <= 3` sanity cap.
+- `judge_answer_full_detailed`: runs `JUDGE_RUNS` evaluations, triggers a 3rd tie-breaker if run 1 and run 2 differ by `> 1` point, and returns medians, representative evidence, and provider provenance (`JudgeEvaluation`).
 
 ### `apps/api/app/services/aggregator.py` (Lines 1–139)
 - `compute_answer_score` (lines 11–38): applies `0.35*depth + 0.25*clarity + 0.20*relevance + 0.20*confidence`, redistributing to `0.4375*depth + 0.3125*clarity + 0.25*relevance` when `confidence is None`, then scales `(score_1_5 - 1) / 4 * 100`.
