@@ -571,3 +571,28 @@ Code Effect  :
     headers, purges expired candidate data cleanly, and passes ruff, mypy,
     bandit (0 issues), pip-audit (0 vulns), npm audit (0 vulns), and pytest
     with 84% coverage.
+
+[2026-11-29 17:08 +0530] Phase 10 - Deployment, CI, local launcher, and final documentation (Branch: phase-10-deploy-polish)
+What Changed :
+  - Added psycopg2-binary==2.9.13 in requirements/base.txt for Postgres profile.
+  - Created .dockerignore, docker/api.Dockerfile (multi-stage Python 3.11 slim,
+    non-root appuser, HEALTHCHECK, excludes research/), docker/nginx.conf
+    (reverse proxy + web CSP headers), and docker/web.Dockerfile (multi-stage
+    Node build -> unprivileged nginx:1.27-alpine on port 8080 with HEALTHCHECK).
+  - Updated docker-compose.yml with api, web, and optional ollama & postgres
+    profiles using persistent volumes and healthcheck dependencies.
+  - Expanded .github/workflows/ci.yml with ruff, mypy, pytest >=75% coverage gate,
+    bandit, pip-audit, OpenAPI drift verification + artifact publishing, frontend
+    build + npm audit + Playwright E2E, and multi-stage Docker build checks.
+  - Added one-command local demo starters (scripts/start_local.ps1 and .sh),
+    docs/DEMO_SCRIPT.md, captured real desktop/mobile Playwright screenshots
+    under docs/screenshots/, and rewrote README.md with architecture, quickstart,
+    eval metrics, privacy/known-limitations disclosure, and 5-minute demo flow.
+Why Changed  :
+  Complete container packaging, CI automation, and reviewer-ready onboarding and
+  evaluation documentation (Phase 10 / Section 18 Definition of Done).
+Code Effect  :
+  - Fresh clones can start locally via ./scripts/start_local.ps1 (or .sh) or
+    via docker compose up with MockProvider in under 10 minutes; full CI pipeline
+    enforces lint, types, 75%+ coverage, security scans, OpenAPI sync, E2E,
+    and Docker image builds.

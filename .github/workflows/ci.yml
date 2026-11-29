@@ -7,7 +7,7 @@ on:
     branches: ["main"]
 
 jobs:
-  lint-and-test:
+  api-checks:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -20,7 +20,10 @@ jobs:
           cache: "pip"
           cache-dependency-path: "requirements/*.txt"
 
-      - name: Install runtime and dev dependencies
+      - name: Install system media tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements/base.txt -r requirements/dev.txt
@@ -31,8 +34,77 @@ jobs:
       - name: Run mypy type check
         run: mypy apps/api/app
 
-      - name: Run pytest suite
-        run: pytest tests/ -v
+      - name: Run pytest suite with 75% coverage gate
+        run: pytest tests/ -v --cov=apps/api/app --cov-fail-under=75
+
+      - name: Run bandit security scan
+        run: bandit -r apps/api/app -ll
+
+      - name: Run pip-audit dependency vulnerability scan
+        run: pip-audit --progress-spinner=off
+
+      - name: Export and verify OpenAPI specification
+        run: |
+          python -c "import json, sys; sys.path.insert(0, 'apps/api'); from app.main import app; generated = app.openapi(); committed = json.load(open('docs/openapi.json', encoding='utf-8')); assert generated == committed, 'docs/openapi.json is out of date'"
+
+      - name: Publish OpenAPI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: interviewx-openapi
+          path: docs/openapi.json
+
+  web-and-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python from .python-version
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: ".python-version"
+          cache: "pip"
+          cache-dependency-path: "requirements/*.txt"
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "apps/web/package-lock.json"
+
+      - name: Install API runtime dependencies for E2E server
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements/base.txt
+
+      - name: Install frontend dependencies and build
+        working-directory: apps/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run build
+          npm audit
+
+      - name: Install Playwright Chromium browser
+        working-directory: apps/web
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E suite against MockProvider API
+        working-directory: apps/web
+        run: npm run test:e2e
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Validate docker-compose configuration
         run: docker compose config -q
+
+      - name: Build API multi-stage Docker image
+        run: docker build -f docker/api.Dockerfile -t interviewx-api:ci .
+
+      - name: Build Web multi-stage Docker image
+        run: docker build -f docker/web.Dockerfile -t interviewx-web:ci .

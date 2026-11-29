@@ -1,35 +1,85 @@
-version: '3.8'
-
 services:
-  backend:
+  api:
     build:
       context: .
-      dockerfile: Dockerfile
-    command: uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+      dockerfile: docker/api.Dockerfile
     ports:
       - "8000:8000"
     environment:
-      - ENV=dev
-      - API_HOST=0.0.0.0
-      - API_PORT=8000
-      - CORS_ORIGINS=http://localhost:8501,http://localhost:5173
-      - DEVICE=cpu
+      ENV: ${ENV:-dev}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/storage/interviewx.db}
+      STORAGE_DIR: /app/storage
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL_INTERVIEWER: ${LLM_MODEL_INTERVIEWER:-}
+      LLM_MODEL_JUDGE: ${LLM_MODEL_JUDGE:-}
+      LLM_FALLBACK_PROVIDER: ${LLM_FALLBACK_PROVIDER:-mock}
+      PRIVACY_MODE: ${PRIVACY_MODE:-local}
+      JUDGE_RUNS: ${JUDGE_RUNS:-2}
+      JUDGE_TEMPERATURE: ${JUDGE_TEMPERATURE:-0}
+      SHOW_LIVE_FEEDBACK: ${SHOW_LIVE_FEEDBACK:-false}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      JWT_SECRET: ${JWT_SECRET:-change-me-with-at-least-32-random-characters}
+      STT_MODEL: ${STT_MODEL:-base}
+      STT_COMPUTE: ${STT_COMPUTE:-int8}
+      TTS_ENGINE: ${TTS_ENGINE:-browser}
+      ENABLE_CODE_EXECUTOR: "false"
     volumes:
-      - ./results:/app/results
-      - ./models:/app/models
+      - interviewx_storage:/app/storage
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     restart: unless-stopped
 
-  frontend:
+  web:
     build:
       context: .
-      dockerfile: Dockerfile
-    command: streamlit run frontend/app.py --server.port 8501 --server.address 0.0.0.0
+      dockerfile: docker/web.Dockerfile
     ports:
-      - "8501:8501"
-    environment:
-      - API_URL=http://backend:8000
-      - PUBLIC_API_URL=http://localhost:8000
+      - "5173:8080"
     depends_on:
-      - backend
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     restart: unless-stopped
 
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-interviewx}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-interviewx}
+      POSTGRES_DB: ${POSTGRES_DB:-interviewx}
+    ports:
+      - "5432:5432"
+    volumes:
+      - interviewx_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-interviewx} -d ${POSTGRES_DB:-interviewx}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  interviewx_storage:
+  ollama_models:
+  interviewx_pgdata:

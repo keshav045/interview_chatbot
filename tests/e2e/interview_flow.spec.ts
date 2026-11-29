@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "../../apps/web/node_modules/@playwright/test";
 
@@ -7,6 +7,14 @@ const repoRoot =
     ? path.resolve(process.cwd(), "../..")
     : process.cwd();
 const sampleResumePdf = path.resolve(repoRoot, "evals/resume_eval/samples/01_genai_standard.pdf");
+const screenshotDir = path.resolve(repoRoot, "docs/screenshots");
+
+async function maybeCapture(page: import("@playwright/test").Page, filename: string) {
+  if (process.env.CAPTURE_SCREENSHOTS === "1") {
+    await mkdir(screenshotDir, { recursive: true });
+    await page.screenshot({ path: path.join(screenshotDir, filename), fullPage: true });
+  }
+}
 
 const SUBSTANTIVE_ANSWER =
   "We selected pgvector with HNSW indexing over a standalone vector database because relational " +
@@ -34,6 +42,7 @@ test("desktop end-to-end: upload resume, 3-question interview, view report, down
   await page.goto("/");
 
   await expect(page.getByRole("heading", { name: /Practice technical and voice interviews/i })).toBeVisible();
+  await maybeCapture(page, "desktop_landing.png");
   await page.getByRole("button", { name: "Continue as Guest" }).click();
 
   await expect(page).toHaveURL(/\/new$/);
@@ -56,6 +65,7 @@ test("desktop end-to-end: upload resume, 3-question interview, view report, down
   await expect(page.locator("svg.recharts-surface").first()).toBeVisible();
   await expect(page.getByText("Verbatim Evidence Quotes:")).toBeVisible();
   await expect(page.getByRole("heading", { name: "7-Day Action Plan" })).toBeVisible();
+  await maybeCapture(page, "desktop_report.png");
 
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download PDF" }).click();
@@ -104,4 +114,5 @@ test("mobile phone viewport: upload and complete 3-question interview without ho
 
   await completeInterviewQuestions(page);
   await expect(page.getByRole("heading", { name: /Evaluation Report/i })).toBeVisible();
+  await maybeCapture(page, "mobile_report.png");
 });
