@@ -1,4 +1,4 @@
-# InterviewX Architecture (Phase 9 Security & Operations)
+# InterviewX Architecture (Phase 10 Final Architecture)
 
 **InterviewX** is a resume-based AI technical interview and evaluation platform.
 
@@ -6,6 +6,12 @@
 
 ```
 interview_chatbot/
+  docker/                  # Multi-stage non-root api.Dockerfile, web.Dockerfile, nginx.conf (CSP)
+  docker-compose.yml       # api + web + optional ollama & postgres profiles
+  scripts/                 # One-command start_local.ps1 and start_local.sh launchers
+  .github/
+    dependabot.yml         # Automated pip, npm, and GitHub Actions updates
+    workflows/ci.yml       # ruff, mypy, pytest (>=75% cov), bandit, pip-audit, OpenAPI, E2E, Docker
   apps/api/
     alembic.ini            # Alembic migration config
     migrations/            # SQLAlchemy migrations
@@ -34,6 +40,8 @@ interview_chatbot/
   docs/
     openapi.json           # Exported FastAPI OpenAPI schema driving TS client generation
     SECURITY_CHECKLIST.md  # Section 15 security, privacy, ethics, and audit log
+    DEMO_SCRIPT.md         # 5-minute guided live demo script
+    screenshots/           # Playwright UI screenshots rendered in README.md
   evals/
     resume_eval/           # 10-resume extraction corpus and recall runner
     judge_eval/            # 45-pair dual-human calibration dataset, run_eval.py, report.md

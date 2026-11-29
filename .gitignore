@@ -37,6 +37,8 @@ results/*_outputs.json
 hf_cache/
 wandb/
 .pytest_cache/
+.coverage
+coverage.xml
 
 # Local Runtime Data & Generated Artifacts
 *.db
