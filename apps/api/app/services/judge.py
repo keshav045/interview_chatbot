@@ -2,11 +2,29 @@
 
 import re
 import statistics
+from dataclasses import dataclass
 
 from app.config import Settings, get_settings
-from app.llm.base import LLMError, LLMProvider, generate_model
+from app.llm.base import LLMError, LLMProvider, LLMUnavailableError, generate_model
 from app.prompts import load_prompt
 from app.schemas.scoring import JudgeResult
+
+
+@dataclass
+class JudgeEvaluation:
+    """Full rubric evaluation output with provider provenance."""
+
+    clarity: int
+    depth: int
+    relevance: int
+    evidence: dict[str, str]
+    strengths: list[str]
+    weaknesses: list[str]
+    judge_provider: str
+    judge_model: str
+    prompt_version: str
+    run_count: int
+    flags: list[str]
 
 _ALPHA_TOKEN_RE = re.compile(r"[A-Za-z]+")
 _WORD_TOKEN_RE = re.compile(r"[a-z0-9]+")
@@ -124,7 +142,7 @@ def _judge_once(
     temperature: float,
     request_id: str,
     run_idx: int = 0,
-) -> tuple[JudgeResult, str, str, list[str]]:
+) -> tuple[JudgeResult, str, str, str, list[str]]:
     version, sys_text, user_tpl = load_prompt("judge")
     topics_str = ", ".join(expected_topics) if expected_topics else "technical accuracy, trade-offs"
     user_content = user_tpl.format(
@@ -175,13 +193,69 @@ def _judge_once(
                 prompt_version=version,
                 request_id=request_id,
             )
+        except LLMUnavailableError:
+            raise
         except LLMError:
             pass
         parsed, still_bad = _apply_evidence_caps(parsed, answer_text)
         if still_bad:
             flags.append("evidence_unverified")
 
-    return parsed, llm_res.model, version, flags
+    return parsed, llm_res.provider, llm_res.model, version, flags
+
+
+def judge_answer_single_detailed(
+    *,
+    question_text: str,
+    answer_text: str,
+    expected_topics: list[str],
+    resume_excerpt: str,
+    provider: LLMProvider,
+    request_id: str = "-",
+) -> JudgeEvaluation:
+    """Fast single-pass judge returning structured evaluation with provider provenance."""
+    gate_flag = run_answer_gate_checks(question_text, answer_text)
+    if gate_flag is not None:
+        return JudgeEvaluation(
+            clarity=2 if gate_flag != "gibberish" else 1,
+            depth=1,
+            relevance=1 if gate_flag != "too_short" else 2,
+            evidence={"clarity": "", "depth": "", "relevance": ""},
+            strengths=[],
+            weaknesses=[f"Answer failed gate check ({gate_flag}); needs substantive technical detail."],
+            judge_provider="rule-gate",
+            judge_model="rule-gate",
+            prompt_version="judge-v1",
+            run_count=1,
+            flags=[gate_flag],
+        )
+
+    parsed, provider_name, model_name, version, flags = _judge_once(
+        question_text=question_text,
+        answer_text=answer_text,
+        expected_topics=expected_topics,
+        resume_excerpt=resume_excerpt,
+        provider=provider,
+        temperature=0.0,
+        request_id=request_id,
+    )
+    return JudgeEvaluation(
+        clarity=parsed.clarity.score,
+        depth=parsed.depth.score,
+        relevance=parsed.relevance.score,
+        evidence={
+            "clarity": parsed.clarity.evidence,
+            "depth": parsed.depth.evidence,
+            "relevance": parsed.relevance.evidence,
+        },
+        strengths=parsed.strengths,
+        weaknesses=parsed.weaknesses,
+        judge_provider=provider_name,
+        judge_model=model_name,
+        prompt_version=version,
+        run_count=1,
+        flags=flags,
+    )
 
 
 def judge_answer_single(
@@ -193,48 +267,29 @@ def judge_answer_single(
     provider: LLMProvider,
     request_id: str = "-",
 ) -> tuple[int, int, int, dict[str, str], list[str], list[str], str, str, list[str]]:
-    """Fast single-pass judge for immediate follow-up triggers."""
-    gate_flag = run_answer_gate_checks(question_text, answer_text)
-    if gate_flag is not None:
-        return (
-            2 if gate_flag != "gibberish" else 1,
-            1,
-            1 if gate_flag != "too_short" else 2,
-            {"clarity": "", "depth": "", "relevance": ""},
-            [],
-            [f"Answer failed gate check ({gate_flag}); needs substantive technical detail."],
-            "rule-gate",
-            "judge-v1",
-            [gate_flag],
-        )
-
-    parsed, model_name, version, flags = _judge_once(
+    """Fast single-pass judge tuple wrapper for backward-compatible callers."""
+    res = judge_answer_single_detailed(
         question_text=question_text,
         answer_text=answer_text,
         expected_topics=expected_topics,
         resume_excerpt=resume_excerpt,
         provider=provider,
-        temperature=0.0,
         request_id=request_id,
     )
     return (
-        parsed.clarity.score,
-        parsed.depth.score,
-        parsed.relevance.score,
-        {
-            "clarity": parsed.clarity.evidence,
-            "depth": parsed.depth.evidence,
-            "relevance": parsed.relevance.evidence,
-        },
-        parsed.strengths,
-        parsed.weaknesses,
-        model_name,
-        version,
-        flags,
+        res.clarity,
+        res.depth,
+        res.relevance,
+        res.evidence,
+        res.strengths,
+        res.weaknesses,
+        res.judge_model,
+        res.prompt_version,
+        res.flags,
     )
 
 
-def judge_answer_full(
+def judge_answer_full_detailed(
     *,
     question_text: str,
     answer_text: str,
@@ -243,32 +298,34 @@ def judge_answer_full(
     provider: LLMProvider,
     settings: Settings | None = None,
     request_id: str = "-",
-) -> tuple[int, int, int, dict[str, str], list[str], list[str], str, str, int, list[str]]:
-    """Execute full Section 11.3 protocol: gate check, multi-run median, tie-breaker."""
+) -> JudgeEvaluation:
+    """Execute full Section 11.3 judge protocol and capture provider provenance."""
     cfg = settings or get_settings()
     gate_flag = run_answer_gate_checks(question_text, answer_text)
     if gate_flag is not None:
-        return (
-            2 if gate_flag != "gibberish" else 1,
-            1,
-            1 if gate_flag != "too_short" else 2,
-            {"clarity": "", "depth": "", "relevance": ""},
-            [],
-            [f"Answer failed gate check ({gate_flag}); needs substantive technical detail."],
-            "rule-gate",
-            "judge-v1",
-            1,
-            [gate_flag],
+        return JudgeEvaluation(
+            clarity=2 if gate_flag != "gibberish" else 1,
+            depth=1,
+            relevance=1 if gate_flag != "too_short" else 2,
+            evidence={"clarity": "", "depth": "", "relevance": ""},
+            strengths=[],
+            weaknesses=[f"Answer failed gate check ({gate_flag}); needs substantive technical detail."],
+            judge_provider="rule-gate",
+            judge_model="rule-gate",
+            prompt_version="judge-v1",
+            run_count=1,
+            flags=[gate_flag],
         )
 
     runs_target = max(1, cfg.judge_runs)
     results: list[JudgeResult] = []
+    providers_used: list[str] = []
     all_flags: list[str] = []
     last_model = "unknown"
     last_version = "judge-v1"
 
     for i in range(runs_target):
-        res, model_name, version, flags = _judge_once(
+        res, prov_name, model_name, version, flags = _judge_once(
             question_text=question_text,
             answer_text=answer_text,
             expected_topics=expected_topics,
@@ -279,6 +336,7 @@ def judge_answer_full(
             run_idx=i,
         )
         results.append(res)
+        providers_used.append(prov_name)
         last_model = model_name
         last_version = version
         for f in flags:
@@ -292,7 +350,7 @@ def judge_answer_full(
             for d in ("clarity", "depth", "relevance")
         )
         if disagreement:
-            tie_res, last_model, last_version, tie_flags = _judge_once(
+            tie_res, tie_prov, last_model, last_version, tie_flags = _judge_once(
                 question_text=question_text,
                 answer_text=answer_text,
                 expected_topics=expected_topics,
@@ -303,6 +361,7 @@ def judge_answer_full(
                 run_idx=len(results),
             )
             results.append(tie_res)
+            providers_used.append(tie_prov)
             for f in tie_flags:
                 if f not in all_flags:
                     all_flags.append(f)
@@ -311,22 +370,57 @@ def judge_answer_full(
     depth = int(round(statistics.median([r.depth.score for r in results])))
     relevance = int(round(statistics.median([r.relevance.score for r in results])))
 
-    # Select evidence from the run closest to median depth
     rep = min(results, key=lambda r: abs(r.depth.score - depth))
     evidence_map = {
         "clarity": rep.clarity.evidence,
         "depth": rep.depth.evidence,
         "relevance": rep.relevance.evidence,
     }
+    effective_provider = "mock" if "mock" in providers_used else (providers_used[0] if providers_used else "unknown")
+    return JudgeEvaluation(
+        clarity=clarity,
+        depth=depth,
+        relevance=relevance,
+        evidence=evidence_map,
+        strengths=rep.strengths,
+        weaknesses=rep.weaknesses,
+        judge_provider=effective_provider,
+        judge_model=last_model,
+        prompt_version=last_version,
+        run_count=len(results),
+        flags=all_flags,
+    )
+
+
+def judge_answer_full(
+    *,
+    question_text: str,
+    answer_text: str,
+    expected_topics: list[str],
+    resume_excerpt: str,
+    provider: LLMProvider,
+    settings: Settings | None = None,
+    request_id: str = "-",
+) -> tuple[int, int, int, dict[str, str], list[str], list[str], str, str, int, list[str]]:
+    """Execute full Section 11.3 protocol and return backward-compatible tuple."""
+    res = judge_answer_full_detailed(
+        question_text=question_text,
+        answer_text=answer_text,
+        expected_topics=expected_topics,
+        resume_excerpt=resume_excerpt,
+        provider=provider,
+        settings=settings,
+        request_id=request_id,
+    )
     return (
-        clarity,
-        depth,
-        relevance,
-        evidence_map,
-        rep.strengths,
-        rep.weaknesses,
-        last_model,
-        last_version,
-        len(results),
-        all_flags,
+        res.clarity,
+        res.depth,
+        res.relevance,
+        res.evidence,
+        res.strengths,
+        res.weaknesses,
+        res.judge_model,
+        res.prompt_version,
+        res.run_count,
+        res.flags,
     )

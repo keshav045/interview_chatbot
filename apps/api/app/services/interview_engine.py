@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.models import Answer, AuditEvent, Interview, Question, Resume, Score, User
-from app.llm.base import LLMError, LLMProvider
+from app.llm.base import LLMError, LLMProvider, LLMUnavailableError
 from app.prompts import load_prompt
 from app.schemas.interview import (
     AnswerSubmitRequest,
@@ -92,6 +92,13 @@ def create_interview_session(
         request_id=request_id,
     )
 
+    interviewer_prov = str(
+        getattr(provider, "last_provider", getattr(provider, "provider_name", "unknown"))
+    )
+    interviewer_model = str(
+        getattr(provider, "last_model", getattr(provider, "model", getattr(provider, "model_name", "unknown")))
+    )
+
     interview = Interview(
         user_id=user_id,
         resume_id=resume.id,
@@ -104,6 +111,9 @@ def create_interview_session(
             "num_questions": len(planned_items),
             "current_idx": 1,
             "total_followups": 0,
+            "interviewer_provider": interviewer_prov,
+            "interviewer_model": interviewer_model,
+            "used_mock_interviewer": interviewer_prov == "mock",
         },
     )
     db.add(interview)
@@ -170,6 +180,8 @@ def _generate_followup_text(
             text = " ".join(words[:25]) + "?"
         if text and token_jaccard(text, question.text) < 0.6:
             return text
+    except LLMUnavailableError:
+        raise
     except LLMError:
         pass
     return "Could you walk through a concrete example, trade-off, or failure case for that?"
@@ -182,11 +194,11 @@ def _fast_provisional_judge(
     expected_topics: list[str],
     provider: LLMProvider,
     request_id: str = "-",
-) -> tuple[int, int, int, dict[str, str], list[str], list[str], str, str, list[str]]:
-    """Run fast single-pass scoring for follow-up decisions (upgraded by full judge in Phase 5)."""
-    from app.services.judge import judge_answer_single
+) -> tuple[int, int, int, dict[str, str], list[str], list[str], str, str, str, list[str]]:
+    """Run fast single-pass scoring for follow-up decisions with provider provenance."""
+    from app.services.judge import judge_answer_single_detailed
 
-    return judge_answer_single(
+    res = judge_answer_single_detailed(
         question_text=question.text,
         answer_text=answer_text,
         expected_topics=expected_topics,
@@ -194,71 +206,18 @@ def _fast_provisional_judge(
         provider=provider,
         request_id=request_id,
     )
-
-
-def _fallback_provisional_score(
-    question: Question, answer_text: str, provider: LLMProvider
-) -> tuple[int, int, int, dict[str, str], list[str], list[str], str, str, list[str]]:
-    """Lightweight pre-Phase-5 fallback if judge service module is not yet present."""
-    from app.llm.base import generate_model
-    from app.schemas.scoring import JudgeResult
-
-    words = answer_text.split()
-    if len(words) < 15:
-        return (
-            2,
-            1,
-            2,
-            {"clarity": "", "depth": "", "relevance": ""},
-            ["Attempted response."],
-            ["Answer is too brief (<15 words); needs concrete depth and trade-offs."],
-            "rule-gate",
-            "judge-v1",
-            ["too_short"],
-        )
-    version, sys_text, user_tpl = load_prompt("judge")
-    user_msg = user_tpl.format(
-        question=question.text,
-        topics=question.competency,
-        excerpt=question.resume_ref or "",
-        answer=answer_text,
-        schema=JudgeResult.model_json_schema(),
+    return (
+        res.clarity,
+        res.depth,
+        res.relevance,
+        res.evidence,
+        res.strengths,
+        res.weaknesses,
+        res.judge_provider,
+        res.judge_model,
+        res.prompt_version,
+        res.flags,
     )
-    try:
-        parsed, llm_res = generate_model(
-            JudgeResult,
-            provider,
-            [{"role": "system", "content": sys_text}, {"role": "user", "content": user_msg}],
-            temperature=0.0,
-            prompt_version=version,
-        )
-        return (
-            parsed.clarity.score,
-            parsed.depth.score,
-            parsed.relevance.score,
-            {
-                "clarity": parsed.clarity.evidence,
-                "depth": parsed.depth.evidence,
-                "relevance": parsed.relevance.evidence,
-            },
-            parsed.strengths,
-            parsed.weaknesses,
-            llm_res.model,
-            version,
-            [],
-        )
-    except LLMError:
-        return (
-            3,
-            3,
-            3,
-            {"clarity": "", "depth": "", "relevance": ""},
-            ["Provided response."],
-            ["Could expand on trade-offs."],
-            "fallback",
-            version,
-            ["judge_fallback"],
-        )
 
 
 def _score_answer_provisional(
@@ -268,13 +227,10 @@ def _score_answer_provisional(
     expected_topics: list[str],
     provider: LLMProvider,
     request_id: str,
-) -> tuple[int, int, int, dict[str, str], list[str], list[str], str, str, list[str]]:
-    try:
-        return _fast_provisional_judge(
-            question, answer_text, resume_excerpt, expected_topics, provider, request_id
-        )
-    except ImportError:
-        return _fallback_provisional_score(question, answer_text, provider)
+) -> tuple[int, int, int, dict[str, str], list[str], list[str], str, str, str, list[str]]:
+    return _fast_provisional_judge(
+        question, answer_text, resume_excerpt, expected_topics, provider, request_id
+    )
 
 
 def _adapt_upcoming_difficulty(questions: list[Question], current_idx: int) -> None:
@@ -316,6 +272,7 @@ def submit_answer(
     body: AnswerSubmitRequest,
     provider: LLMProvider,
     settings: Settings,
+    interviewer_provider: LLMProvider | None = None,
     delivery_json: dict[str, object] | None = None,
     confidence_score: int | None = None,
     audio_path: str | None = None,
@@ -406,6 +363,7 @@ def submit_answer(
         evidence_map,
         strengths,
         weaknesses,
+        judge_provider,
         judge_model,
         prompt_version,
         flags,
@@ -422,6 +380,7 @@ def submit_answer(
         evidence_json=evidence_map,
         strengths=strengths,
         weaknesses=weaknesses,
+        judge_provider=judge_provider,
         judge_model=judge_model,
         prompt_version=prompt_version,
         run_count=1,
@@ -441,7 +400,13 @@ def submit_answer(
 
     next_q_obj: Question | None = None
     if needs_followup:
-        followup_text = _generate_followup_text(target_q, clean_text, weaknesses, provider)
+        followup_llm = interviewer_provider or provider
+        followup_text = _generate_followup_text(target_q, clean_text, weaknesses, followup_llm)
+        followup_prov = str(
+            getattr(followup_llm, "last_provider", getattr(followup_llm, "provider_name", ""))
+        )
+        if followup_prov == "mock":
+            state_meta["used_mock_interviewer"] = True
         # Shift subsequent questions' idx by +1 to keep ordered progression
         for later in sorted(questions, key=lambda q: q.idx, reverse=True):
             if later.idx > current_idx:

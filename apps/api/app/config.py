@@ -1,5 +1,7 @@
 """Typed InterviewX runtime configuration and production safety checks."""
 
+import ipaddress
+import re
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlparse
@@ -16,14 +18,61 @@ _DEFAULT_PLACEHOLDER_SECRETS = {
     "change-me-with-at-least-32-random-characters",
 }
 
+_SINGLE_LABEL_HOST_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
+_VALID_PROVIDERS = {"mock", "ollama", "openai_compat"}
 
-def is_localhost_url(url: str) -> bool:
-    """Return True if the URL host points to local loopback only."""
+
+def is_safe_local_or_private_host(host: str) -> bool:
+    """Return True only for loopback, Docker internal service names, .local/.internal, or private IPs."""
+    clean = host.strip().lower().strip("[]")
+    if not clean or "*" in clean or any(ch.isspace() for ch in clean):
+        return False
+    if clean in {"localhost", "host.docker.internal"}:
+        return True
+    try:
+        ip = ipaddress.ip_address(clean)
+        return not ip.is_unspecified and (ip.is_loopback or ip.is_private)
+    except ValueError:
+        pass
+    if clean.endswith((".local", ".internal", ".localhost")):
+        return True
+    # Single-label Docker Compose service hostname (e.g. 'ollama'), never public FQDN
+    return "." not in clean and bool(_SINGLE_LABEL_HOST_RE.match(clean))
+
+
+def parse_local_llm_hosts(hosts_csv: str) -> set[str]:
+    """Parse LOCAL_LLM_HOSTS and reject any public internet hostname."""
+    allowed: set[str] = set()
+    for raw in hosts_csv.split(","):
+        clean = raw.strip().lower().strip("[]")
+        if not clean:
+            continue
+        if not is_safe_local_or_private_host(clean):
+            raise ValueError(
+                f"LOCAL_LLM_HOSTS rejects public or unsafe host '{raw.strip()}'; "
+                "only loopback, private IPs, and internal service names are permitted."
+            )
+        allowed.add(clean)
+    return allowed
+
+
+def is_allowed_local_llm_url(url: str, local_hosts_csv: str = "localhost,127.0.0.1,::1") -> bool:
+    """Return True if URL points to a host in the validated LOCAL_LLM_HOSTS allow-list."""
     if not url:
         return False
     parsed = urlparse(url)
-    host = (parsed.hostname or "").lower()
-    return host in {"localhost", "127.0.0.1", "::1"}
+    if parsed.scheme.lower() not in {"http", "https"}:
+        return False
+    host = (parsed.hostname or "").strip().lower().strip("[]")
+    if not host:
+        return False
+    allowed_hosts = parse_local_llm_hosts(local_hosts_csv)
+    return host in allowed_hosts and is_safe_local_or_private_host(host)
+
+
+def is_localhost_url(url: str) -> bool:
+    """Return True if the URL host points to local loopback only."""
+    return is_allowed_local_llm_url(url, "localhost,127.0.0.1,::1")
 
 
 class Settings(BaseSettings):
@@ -42,10 +91,23 @@ class Settings(BaseSettings):
     llm_base_url: str = ""
     llm_api_key: str = ""
     llm_model_interviewer: str = ""
+    llm_timeout_interviewer_s: float = 30.0
+
+    llm_provider_judge: str = ""
+    llm_base_url_judge: str = ""
+    llm_api_key_judge: str = ""
     llm_model_judge: str = ""
-    llm_fallback_provider: Literal["mock", "ollama", "openai_compat"] = "mock"
+    llm_timeout_judge_s: float = 90.0
+
+    allow_mock_fallback: bool = False
+    llm_fallback_provider: str = ""
+    llm_fallback_model: str = ""
+
+    ollama_num_ctx: int = 4096
+    ollama_keep_alive: str = "30m"
 
     privacy_mode: Literal["local", "cloud"] = "local"
+    local_llm_hosts: str = "localhost,127.0.0.1,::1"
     judge_runs: int = 2
     judge_temperature: float = 0.0
     show_live_feedback: bool = False
@@ -86,6 +148,14 @@ class Settings(BaseSettings):
     def _normalize_privacy(cls, value: str) -> str:
         return str(value).strip().lower()
 
+    @field_validator("llm_provider_judge", "llm_fallback_provider", mode="before")
+    @classmethod
+    def _validate_optional_provider(cls, value: object) -> str:
+        clean = str(value or "").strip().lower()
+        if clean and clean not in _VALID_PROVIDERS:
+            raise ValueError(f"Unsupported LLM provider override: {clean}")
+        return clean
+
     @property
     def is_prod(self) -> bool:
         """Return True when running in production environment."""
@@ -98,6 +168,47 @@ class Settings(BaseSettings):
         if not origins and not self.is_prod:
             return ["http://localhost:5173"]
         return origins
+
+    def resolve_role_provider(self, role: str = "interviewer") -> str:
+        """Return effective provider name for 'interviewer' or 'judge'."""
+        if role == "judge" and self.llm_provider_judge:
+            return self.llm_provider_judge
+        return self.llm_provider
+
+    def resolve_role_base_url(self, role: str = "interviewer") -> str:
+        """Return effective base URL for role, defaulting Ollama to local port 11434."""
+        prov = self.resolve_role_provider(role)
+        raw = self.llm_base_url_judge if (role == "judge" and self.llm_base_url_judge) else self.llm_base_url
+        if not raw and prov == "ollama":
+            return "http://localhost:11434"
+        return raw
+
+    def resolve_role_api_key(self, role: str = "interviewer") -> str:
+        """Return effective API key for 'interviewer' or 'judge'."""
+        if role == "judge" and self.llm_api_key_judge:
+            return self.llm_api_key_judge
+        return self.llm_api_key
+
+    def resolve_role_model(self, role: str = "interviewer") -> str:
+        """Return configured model tag for 'interviewer' or 'judge'."""
+        prov = self.resolve_role_provider(role)
+        if role == "judge":
+            chosen = self.llm_model_judge or self.llm_model_interviewer
+        else:
+            chosen = self.llm_model_interviewer
+        if chosen:
+            return chosen
+        if prov == "ollama":
+            return "qwen2.5:1.5b"
+        if prov == "openai_compat":
+            return "llama-3.1-8b-instant"
+        return "mock-deterministic-v1"
+
+    def resolve_role_timeout(self, role: str = "interviewer") -> float:
+        """Return configured per-call timeout in seconds for interviewer (30s) or judge (90s)."""
+        if role == "judge":
+            return float(self.llm_timeout_judge_s)
+        return float(self.llm_timeout_interviewer_s)
 
     def resolve_jwt_secret(self) -> str:
         """Return JWT secret; allow ephemeral dev fallback only when ENV=dev."""
@@ -115,16 +226,26 @@ class Settings(BaseSettings):
             )
 
     def validate_llm_privacy(self) -> None:
-        """Ensure PRIVACY_MODE=local refuses any non-localhost LLM base URL."""
+        """Ensure PRIVACY_MODE=local permits only hosts in validated LOCAL_LLM_HOSTS."""
+        parse_local_llm_hosts(self.local_llm_hosts)
         if self.privacy_mode != "local":
             return
-        if self.llm_provider != "mock":
-            target_url = self.llm_base_url or (
-                "http://localhost:11434" if self.llm_provider == "ollama" else ""
+        for role in ("interviewer", "judge"):
+            prov = self.resolve_role_provider(role)
+            if prov != "mock":
+                target_url = self.resolve_role_base_url(role)
+                if not is_allowed_local_llm_url(target_url, self.local_llm_hosts):
+                    raise ValueError(
+                        "PRIVACY_MODE=local forbids non-local LLM endpoints "
+                        f"('{target_url}' is not in LOCAL_LLM_HOSTS={self.local_llm_hosts})"
+                    )
+        if self.llm_fallback_provider and self.llm_fallback_provider != "mock":
+            fb_url = self.llm_base_url or (
+                "http://localhost:11434" if self.llm_fallback_provider == "ollama" else ""
             )
-            if not is_localhost_url(target_url):
+            if not is_allowed_local_llm_url(fb_url, self.local_llm_hosts):
                 raise ValueError(
-                    "PRIVACY_MODE=local forbids non-localhost LLM endpoints"
+                    "PRIVACY_MODE=local forbids non-local fallback LLM endpoints"
                 )
 
     def validate_runtime(self) -> None:
@@ -133,6 +254,8 @@ class Settings(BaseSettings):
         if not self.is_prod:
             return
         self._validate_jwt_prod()
+        if self.allow_mock_fallback:
+            raise ValueError("ALLOW_MOCK_FALLBACK must be false when ENV=prod")
         origins = self.cors_origins_list
         if not origins or "*" in origins:
             raise ValueError(

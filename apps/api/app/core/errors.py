@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.logging import get_logger, redact_sensitive, request_id_ctx
+from app.llm.base import LLMError
 
 logger = get_logger("app.errors")
 
@@ -90,6 +91,22 @@ def register_exception_handlers(app: FastAPI) -> None:
         msg = first_err.get("msg", "Invalid request input")
         detail = f"{loc}: {msg}" if loc else msg
         return build_error_response(422, "VALIDATION_ERROR", detail, rid)
+
+    @app.exception_handler(LLMError)
+    async def handle_llm_error(request: Request, exc: LLMError) -> JSONResponse:
+        rid = _get_request_id(request)
+        logger.error(
+            "llm_unavailable",
+            request_id=rid,
+            error_type=type(exc).__name__,
+            detail=redact_sensitive(str(exc)),
+        )
+        return build_error_response(
+            503,
+            "LLM_UNAVAILABLE",
+            f"Configured LLM provider could not complete the request: {exc}",
+            rid,
+        )
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:

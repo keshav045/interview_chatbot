@@ -2,7 +2,7 @@
 
 from collections.abc import Generator
 
-from sqlalchemy import Engine, create_engine, event, text
+from sqlalchemy import Engine, create_engine, event, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings, get_settings
@@ -42,10 +42,27 @@ def create_session_factory(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
+def _ensure_additive_columns(engine: Engine) -> None:
+    """Apply backward-compatible additive columns on existing pre-Phase-11 databases."""
+    inspector = inspect(engine)
+    if "scores" not in inspector.get_table_names():
+        return
+    cols = {col["name"] for col in inspector.get_columns("scores")}
+    if "judge_provider" not in cols:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "ALTER TABLE scores "
+                    "ADD COLUMN judge_provider VARCHAR(32) NOT NULL DEFAULT 'unknown'"
+                )
+            )
+
+
 def init_db(settings: Settings | None = None) -> Engine:
     """Ensure ORM tables exist for the configured database URL."""
     engine = create_db_engine(settings)
     Base.metadata.create_all(bind=engine)
+    _ensure_additive_columns(engine)
     return engine
 
 
