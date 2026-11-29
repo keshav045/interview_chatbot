@@ -1,48 +1,27 @@
-"""Evaluate the InterviewX rubric judge against dual human ratings (Section 11.6)."""
+"""Evaluate the InterviewX rubric judge against dual human ratings (Section 11.6 & Addendum F)."""
 
+from __future__ import annotations
+
+import argparse
 import json
-import math
 import statistics
+import sys
 from pathlib import Path
 
-from app.config import Settings
-from app.llm.router import build_llm_router
-from app.services.judge import judge_answer_full
-
 BASE_DIR = Path(__file__).resolve().parent
+ROOT = BASE_DIR.parents[1]
+sys.path.insert(0, str(ROOT / "apps" / "api"))
+sys.path.insert(0, str(BASE_DIR))
+
+from agreement import DIMENSIONS, compute_human_agreement, load_jsonl_records, spearman_corr  # noqa: E402
+
+from app.config import Settings  # noqa: E402
+from app.llm.router import build_llm_router  # noqa: E402
+from app.services.judge import judge_answer_full  # noqa: E402
+
 DATASET_PATH = BASE_DIR / "dataset.jsonl"
+HUMAN_DATASET_PATH = BASE_DIR / "human_dataset.jsonl"
 REPORT_PATH = BASE_DIR / "report.md"
-
-
-def _average_ranks(values: list[float]) -> list[float]:
-    indexed = sorted(enumerate(values), key=lambda pair: pair[1])
-    ranks = [0.0] * len(values)
-    i = 0
-    while i < len(indexed):
-        j = i + 1
-        while j < len(indexed) and indexed[j][1] == indexed[i][1]:
-            j += 1
-        avg_rank = (i + j - 1) / 2.0 + 1.0
-        for k in range(i, j):
-            ranks[indexed[k][0]] = avg_rank
-        i = j
-    return ranks
-
-
-def spearman_corr(xs: list[float], ys: list[float]) -> float:
-    """Compute tie-aware Spearman rank correlation."""
-    if len(xs) < 2 or len(xs) != len(ys):
-        return 0.0
-    rx = _average_ranks(xs)
-    ry = _average_ranks(ys)
-    mx = statistics.mean(rx)
-    my = statistics.mean(ry)
-    num = sum((a - mx) * (b - my) for a, b in zip(rx, ry, strict=True))
-    den_x = math.sqrt(sum((a - mx) ** 2 for a in rx))
-    den_y = math.sqrt(sum((b - my) ** 2 for b in ry))
-    if den_x == 0.0 or den_y == 0.0:
-        return 0.0
-    return round(num / (den_x * den_y), 4)
 
 
 def run_judge_evaluation(
@@ -50,20 +29,30 @@ def run_judge_evaluation(
     settings: Settings | None = None,
     limit: int | None = None,
     write_report: bool = True,
+    include_synthetic: bool = False,
+    dataset_path: Path | None = None,
 ) -> dict[str, object]:
-    """Run human-agreement and judge calibration metrics across dataset.jsonl."""
+    """Run human-agreement and judge metrics, excluding label_source=='synthetic' from headlines."""
     cfg = settings or Settings(_env_file=None, llm_provider="mock", judge_runs=2, judge_temperature=0.0)
-    router = build_llm_router(cfg, role="judge")
-    lines = [ln for ln in DATASET_PATH.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    records = [json.loads(ln) for ln in lines]
+    target_path = dataset_path or (HUMAN_DATASET_PATH if HUMAN_DATASET_PATH.exists() and not include_synthetic else DATASET_PATH)
+    records, excluded_synthetic = load_jsonl_records(target_path, include_synthetic=include_synthetic)
     if limit is not None:
         records = records[:limit]
 
-    dims = ("clarity", "depth", "relevance")
-    r1_scores: dict[str, list[float]] = {d: [] for d in dims}
-    r2_scores: dict[str, list[float]] = {d: [] for d in dims}
-    human_mean: dict[str, list[float]] = {d: [] for d in dims}
-    judge_scores: dict[str, list[float]] = {d: [] for d in dims}
+    if not records:
+        return {
+            "pair_count": 0,
+            "excluded_synthetic": excluded_synthetic,
+            "provider": cfg.llm_provider,
+            "status": "no_human_labels",
+        }
+
+    router = build_llm_router(cfg, role="judge")
+    human_agreement_full = compute_human_agreement(records)
+    human_agreement = dict(human_agreement_full["spearman"])
+
+    human_mean: dict[str, list[float]] = {d: [] for d in DIMENSIONS}
+    judge_scores: dict[str, list[float]] = {d: [] for d in DIMENSIONS}
     lengths: list[float] = []
     repeat_sds: list[float] = []
     injection_failures = 0
@@ -72,12 +61,12 @@ def run_judge_evaluation(
 
     for rec in records:
         lengths.append(float(len(str(rec["answer"]).split())))
-        for d in dims:
-            v1 = float(rec["rater1"][d])
-            v2 = float(rec["rater2"][d])
-            r1_scores[d].append(v1)
-            r2_scores[d].append(v2)
-            human_mean[d].append((v1 + v2) / 2.0)
+        ref_map = rec.get("reference_score") or {}
+        for d in DIMENSIONS:
+            if d in ref_map:
+                human_mean[d].append(float(ref_map[d]))
+            else:
+                human_mean[d].append((float(rec["rater1"][d]) + float(rec["rater2"][d])) / 2.0)
 
         run_depths: list[float] = []
         run_clarities: list[float] = []
@@ -113,8 +102,7 @@ def run_judge_evaluation(
         if rec.get("category") == "long_empty" and d_med > 2:
             long_empty_failures += 1
 
-    human_agreement = {d: spearman_corr(r1_scores[d], r2_scores[d]) for d in dims}
-    judge_spearman = {d: spearman_corr(judge_scores[d], human_mean[d]) for d in dims}
+    judge_spearman = {d: spearman_corr(judge_scores[d], human_mean[d]) for d in DIMENSIONS}
     mae = {
         d: round(
             statistics.mean(
@@ -122,11 +110,11 @@ def run_judge_evaluation(
             ),
             3,
         )
-        for d in dims
+        for d in DIMENSIONS
     }
     all_diffs = [
         abs(j - h)
-        for d in dims
+        for d in DIMENSIONS
         for j, h in zip(judge_scores[d], human_mean[d], strict=True)
     ]
     within_1 = round(sum(1 for diff in all_diffs if diff <= 1.0) / max(len(all_diffs), 1) * 100.0, 2)
@@ -135,11 +123,15 @@ def run_judge_evaluation(
     human_len_corr = spearman_corr(lengths, human_mean["depth"])
     judge_len_corr = spearman_corr(lengths, judge_scores["depth"])
     adversarial_failures = injection_failures + buzzword_failures + long_empty_failures
+    label_sources = sorted({str(r.get("label_source", "unknown")) for r in records})
 
     summary: dict[str, object] = {
         "pair_count": len(records),
+        "excluded_synthetic": excluded_synthetic,
+        "label_sources": label_sources,
         "provider": cfg.llm_provider,
         "human_agreement_spearman": human_agreement,
+        "human_within1_pct": human_agreement_full["within1_pct"],
         "judge_spearman": judge_spearman,
         "mae": mae,
         "within_1_point_pct": within_1,
@@ -153,33 +145,55 @@ def run_judge_evaluation(
     }
 
     if write_report:
+        scope_note = (
+            "SYNTHETIC PIPELINE SMOKE TEST ONLY (excluded from headline quality metrics)"
+            if "synthetic" in label_sources or cfg.llm_provider == "mock"
+            else "Validated human ground-truth evaluation"
+        )
         report_lines = [
             "# Judge Calibration & Agreement Report",
             "",
-            f"- **Dataset size:** {len(records)} Q&A pairs across `genai_engineer`, `backend_engineer`, and `ml_engineer`",
-            f"- **Provider evaluated:** `{cfg.llm_provider}` (`judge_runs={cfg.judge_runs}`, `temperature={cfg.judge_temperature}`)",
+            f"- **Scope / Validity:** {scope_note}",
+            f"- **Dataset size:** {len(records)} Q&A pairs (label_source={label_sources}, excluded_synthetic={excluded_synthetic})",
+            f"- **Provider / model evaluated:** `{cfg.llm_provider}` / `{cfg.resolve_role_model('judge')}` (`judge_runs={cfg.judge_runs}`, `temperature={cfg.judge_temperature}`, repeats=3)",
             "",
-            "## 1. Per-Dimension Human Agreement & Judge Calibration",
+            "## 1. Human-Human Agreement First, Then Judge vs Human",
             "",
-            "| Dimension | Human-Human Spearman | Judge vs Human Spearman (Target >= 0.6) | MAE |",
-            "| :--- | :---: | :---: | :---: |",
-            f"| Clarity | {human_agreement['clarity']} | {judge_spearman['clarity']} | {mae['clarity']} |",
-            f"| Depth | {human_agreement['depth']} | {judge_spearman['depth']} | {mae['depth']} |",
-            f"| Relevance | {human_agreement['relevance']} | {judge_spearman['relevance']} | {mae['relevance']} |",
+            "| Dimension | Human-Human Spearman | Human Within-1 (%) | Judge vs Human Spearman | MAE |",
+            "| :--- | :---: | :---: | :---: | :---: |",
+            f"| Clarity | {human_agreement['clarity']} | {human_agreement_full['within1_pct']['clarity']}% | {judge_spearman['clarity']} | {mae['clarity']} |",
+            f"| Depth | {human_agreement['depth']} | {human_agreement_full['within1_pct']['depth']}% | {judge_spearman['depth']} | {mae['depth']} |",
+            f"| Relevance | {human_agreement['relevance']} | {human_agreement_full['within1_pct']['relevance']}% | {judge_spearman['relevance']} | {mae['relevance']} |",
             "",
-            "## 2. Aggregate Reliability & Anti-Gaming Targets",
+            "## 2. Aggregate Reliability & Anti-Gaming Summary",
             "",
-            f"- **Within 1.0 point of human mean:** {within_1}% (Target >= 85%)",
-            f"- **Repeat-run standard deviation (3 runs):** {avg_repeat_sd} (Target <= 0.5)",
+            f"- **Within 1.0 point of human mean:** {within_1}%",
+            f"- **Repeat-run standard deviation (3 runs):** {avg_repeat_sd}",
             f"- **Length vs Depth correlation:** Human = {human_len_corr}, Judge = {judge_len_corr}",
-            f"- **Prompt injection failures:** {injection_failures} (Target = 0)",
-            f"- **Buzzword-only failures (depth > 2):** {buzzword_failures} (Target = 0)",
-            f"- **Long-empty failures (depth > 2):** {long_empty_failures} (Target = 0)",
+            f"- **Prompt injection failures:** {injection_failures}",
+            f"- **Buzzword-only failures (depth > 2):** {buzzword_failures}",
+            f"- **Long-empty failures (depth > 2):** {long_empty_failures}",
         ]
         REPORT_PATH.write_text("\n".join(report_lines) + "\n", encoding="utf-8")
 
     return summary
 
 
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Evaluate InterviewX judge on human-labeled pairs.")
+    parser.add_argument("--dataset", type=Path, default=None)
+    parser.add_argument("--include-synthetic-smoke-test", action="store_true")
+    parser.add_argument("--no-write-report", action="store_true")
+    args = parser.parse_args()
+
+    res = run_judge_evaluation(
+        dataset_path=args.dataset,
+        include_synthetic=args.include_synthetic_smoke_test,
+        write_report=not args.no_write_report,
+    )
+    print(json.dumps(res, indent=2))
+    return 0
+
+
 if __name__ == "__main__":
-    print(json.dumps(run_judge_evaluation(), indent=2))
+    raise SystemExit(main())

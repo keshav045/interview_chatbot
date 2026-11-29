@@ -137,8 +137,8 @@ def test_delivery_metrics_and_aggregation_formulas() -> None:
 
 
 def test_judge_eval_pipeline_passes_targets_with_mock_provider() -> None:
-    """CI guard: judge_eval pipeline meets correlation, within-1, SD, and 0-adversarial targets."""
-    summary = run_judge_evaluation(limit=None, write_report=False)
+    """Pipeline smoke test on synthetic rows (excluded from headline quality metrics)."""
+    summary = run_judge_evaluation(limit=None, write_report=False, include_synthetic=True)
     assert int(summary["pair_count"]) >= 40  # type: ignore[arg-type]
     sp = summary["judge_spearman"]
     assert float(sp["clarity"]) >= 0.6  # type: ignore[index]
