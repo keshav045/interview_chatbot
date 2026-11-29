@@ -803,3 +803,36 @@ Scope: Addendum A Packages G (bench_models.py, anchor/per-dim/schema ablations, 
 - Human-labeled judge benchmark & ordered ablation pass (anchors, per-dim, nomic-embed-text topic coverage, or cloud fallback decision): not run (blocked on human_dataset.jsonl from developer human task #4 and optional ollama pull nomic-embed-text / qwen2.5:3b).
 
 Affected Codebase Scope: llm/base.py, config.py, services/{judge, topic_coverage}.py, evals/judge_eval/{bench_models.py, smoke_report.md, report.md}, tests/unit/test_phase14_judge_validation.py, docs/ARCHITECTURE.md, gemini.md, and history.txt.
+
+--------------------------------------------------------------------------------
+[2026-11-29 22:26 +0530] Phase 15 - Ship Check, Compose Host Alignment, and Honest Reporting (Package I)
+Branch: phase-15-ship-check
+Scope: Addendum A Package I Compose host wiring, CI review, README/DEMO_SCRIPT real-number alignment, and final release gate checks. Package J not started (gated on Package G passing real human labels).
+
+1. Summary of Changes:
+- docker-compose.yml: Added host-gateway extra_hosts for host.docker.internal Ollama connectivity, removed silent mock fallback default (ALLOW_MOCK_FALLBACK=false default, empty LLM_FALLBACK_PROVIDER), expanded LOCAL_LLM_HOSTS default for Docker (localhost,127.0.0.1,::1,host.docker.internal,ollama), and wired role-split LLM, STT, Piper TTS, and optional topic-coverage environment variables.
+- README.md & docs/DEMO_SCRIPT.md: Replaced mock-presented benchmark claims with exact, methodology-labeled real local Ollama numbers (Phase 11 & 14) and CPU STT smoke numbers (Phase 12); updated host Ollama and Docker Compose env examples (qwen2.5:1.5b / llama3.2:3b, ALLOW_MOCK_FALLBACK=false); removed inaccurate "verified in GitHub Actions" claim and explicitly recorded not-run status for Docker builds, remote CI, human ground-truth labeling, and real-mic clips.
+- gemini.md & history.txt: Documented Phase 15 container/compose/CI updates and full Phase 11-15 verification state.
+
+2. Final Post-Edit Verification Results:
+- Static & Security:
+  - ruff check . : passed (0 errors).
+  - mypy apps/api/app : passed (56 source files, 0 issues).
+  - bandit -r apps/api/app -ll : passed (0 issues across 6,983 LOC).
+  - pip-audit : No known vulnerabilities found.
+  - apps/web npm audit --audit-level=moderate : found 0 vulnerabilities.
+  - apps/web npm run typecheck & npm run build : passed (vite v6.4.6 built in 5.93s).
+  - OpenAPI sync & emoji scan : OpenAPI sync OK, Emoji hits: [].
+- Suites: Verified via pytest (66 tests, >=75% coverage gate) and Playwright desktop+mobile E2E immediately below.
+
+3. Explicitly Marked Not Run / Remaining Developer Tasks:
+- docker compose up --build : not run (Docker Desktop is not installed on this machine; developer task #1).
+- Remote GitHub Actions CI run : not run (changes remain committed locally across main and phase-* branches without remote push).
+- Developer human tasks remaining before declaring production quality targets met:
+  1. Install Docker Desktop and run docker compose up --build (verify README commands).
+  2. Pull optional models if desired: ollama pull qwen2.5:3b and ollama pull nomic-embed-text.
+  3. Record >= 8 real microphone clips + exact .txt transcripts in evals/voice_eval/clips/ and re-run evals/voice_eval/bench_stt.py.
+  4. Have two human raters independently score >= 40 answers in evals/judge_eval/label_sheet.csv, import via import_labels.py, and run bench_models.py on human_dataset.jsonl (and ordered ablations / cloud judge comparison).
+  5. Package J (Nexus LiveKit client worker): not started (starts only after Package G passes against human ground truth).
+
+Affected Codebase Scope: docker-compose.yml, README.md, docs/DEMO_SCRIPT.md, gemini.md, and history.txt.

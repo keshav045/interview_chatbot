@@ -262,11 +262,11 @@
 
 ## 14. Containers, CI, Local Launchers, Evals & Tests
 
-- **Containers (`docker/`, `docker-compose.yml`, `.dockerignore`)**: Multi-stage builds with non-root users (`appuser` UID 10001 on API, unprivileged `nginx` port 8080 -> host `5173` on Web), explicit `HEALTHCHECK`s, web CSP headers in `docker/nginx.conf`, and optional `ollama` and `postgres` compose profiles (`research/` and tests excluded via `.dockerignore`).
+- **Containers (`docker/`, `docker-compose.yml`, `.dockerignore`)**: Multi-stage builds with non-root users (`appuser` UID 10001 on API, unprivileged `nginx` port 8080 -> host `5173` on Web), explicit `HEALTHCHECK`s, web CSP headers in `docker/nginx.conf`, `extra_hosts: ["host.docker.internal:host-gateway"]` + `LOCAL_LLM_HOSTS` including `host.docker.internal,ollama`, `ALLOW_MOCK_FALLBACK=false` default, and optional `ollama` and `postgres` compose profiles (`research/` and tests excluded via `.dockerignore`).
 - **CI & Automation (`.github/workflows/ci.yml`, `.github/dependabot.yml`, `scripts/start_local.*`)**: Runs `ruff`, `mypy`, `pytest --cov=apps/api/app --cov-fail-under=75`, `bandit -r apps/api/app -ll`, `pip-audit`, OpenAPI sync assertion + artifact upload, `npm run typecheck`/`build`/`npm audit` + Playwright E2E, and multi-stage Docker builds. Local scripts (`start_local.ps1` / `start_local.sh`) run Alembic migrations + backend + Vite frontend in one command.
 - **Evals & Tests (`evals/`, `tests/`)**:
   - `evals/resume_eval/`: 10 multi-format/adversarial resumes (`skills_recall = 1.0`).
-  - `evals/judge_eval/`: 45 existing Q&A pairs marked `"label_source": "synthetic"` in `dataset.jsonl` (excluded from headline metrics), `make_label_sheet.py` (`label_sheet.csv` blind 10-column template), `import_labels.py` (strict 1..5 validation requiring both raters, preserving raw ratings + mean `reference_score`), `agreement.py` (human-human Spearman and within-1%), `run_eval.py`, and honest `report.md`.
+  - `evals/judge_eval/`: 45 existing Q&A pairs marked `"label_source": "synthetic"` in `dataset.jsonl` (excluded from headline metrics), `make_label_sheet.py` (`label_sheet.csv` blind 10-column template), `import_labels.py` (strict 1..5 validation requiring both raters, preserving raw ratings + mean `reference_score`), `agreement.py` (human-human Spearman and within-1%), `bench_models.py` (3-repeat multi-model evaluation + ablations + VRAM telemetry), `run_eval.py`, `smoke_report.md`, and honest `report.md`.
   - `evals/voice_eval/`: `bench_stt.py` (WER, domain-term accuracy, RTF, P50/P95 across `tiny`/`base`/`small`), `clips/README.md`, `report.md`.
   - **`apps/api/app/core/errors.py` & `Score` / `Session` (`db/` & `migrations/`):**
   - `errors.py` maps uncaught `LLMUnavailableError` / `LLMError` to HTTP `503 LLM_UNAVAILABLE` inside the unified JSON error envelope.
@@ -281,4 +281,4 @@
   - `interviews.py` passes both `judge` and `interviewer` routers into `submit_answer` so follow-up generation honors `LLM_MODEL_INTERVIEWER` and tracks `used_mock_interviewer`. Background `LLMError` failures transition `interview.status = "failed"`.
   - `ReportMeta` persists `judge_provider`, `judge_model`, `interviewer_provider`, `interviewer_model`, and `used_mock`; when `used_mock=true`, `ReportPayload.mock_warning`, the PDF cover header, and `ReportPage.tsx` render `"Generated with the mock provider - not a real evaluation"`.
 
-- `tests/{unit,integration,security,e2e}/`: Python unit/integration/security tests (`>=75%` app coverage, including Phases 11-13 test suites) + 2 Playwright browser tests (desktop + mobile viewport).
+- `tests/{unit,integration,security,e2e}/`: Python unit/integration/security tests (`>=75%` app coverage, including Phases 11-14 test suites) + 2 Playwright browser tests (desktop + mobile viewport).
