@@ -8,10 +8,12 @@ Outputs charts into results/charts/
 """
 
 import os
-import pandas as pd
+
 import matplotlib
+import pandas as pd
+
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+import matplotlib.pyplot as plt  # noqa: E402
 
 METRICS_PATH = "results/metrics.csv"
 CHARTS_DIR = "results/charts"
@@ -43,13 +45,13 @@ def generate_charts():
     color = "tab:red"
     ax1.set_xlabel("Fine-Tuning Method", fontweight="bold")
     ax1.set_ylabel("Peak GPU Memory (GiB)", color=color, fontweight="bold")
-    bars1 = ax1.bar([x - 0.2 for x in range(len(methods))], summary["peak_gpu_gb"], width=0.4, color=color, label="Peak VRAM (GiB)")
+    ax1.bar([x - 0.2 for x in range(len(methods))], summary["peak_gpu_gb"], width=0.4, color=color, label="Peak VRAM (GiB)")
     ax1.tick_params(axis="y", labelcolor=color)
 
     ax2 = ax1.twinx()
     color = "tab:blue"
     ax2.set_ylabel("Artifact Disk Size (MB)", color=color, fontweight="bold")
-    bars2 = ax2.bar([x + 0.2 for x in range(len(methods))], summary["artifact_mb"], width=0.4, color=color, label="Artifact Size (MB)")
+    ax2.bar([x + 0.2 for x in range(len(methods))], summary["artifact_mb"], width=0.4, color=color, label="Artifact Size (MB)")
     ax2.tick_params(axis="y", labelcolor=color)
 
     plt.xticks(range(len(methods)), methods)
