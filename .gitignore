@@ -47,6 +47,7 @@ evals/voice_eval/samples/
 # Frontend & E2E
 node_modules/
 apps/web/dist/
+*.tsbuildinfo
 test-results/
 playwright-report/
 
