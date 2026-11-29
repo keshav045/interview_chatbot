@@ -1,21 +1,22 @@
 # Judge Calibration & Agreement Report
 
-- **Dataset size:** 45 Q&A pairs across `genai_engineer`, `backend_engineer`, and `ml_engineer`
-- **Provider evaluated:** `mock` (`judge_runs=2`, `temperature=0.0`)
+- **Human Ground-Truth Status:** `not run` (0 human-labeled rows imported; blocked on developer human task #4 — fill [label_sheet.csv](label_sheet.csv) independently with two raters).
+- **Synthetic Rows Excluded:** All `45` rows in `evals/judge_eval/dataset.jsonl` are marked `"label_source": "synthetic"` and excluded from all headline metrics.
 
-## 1. Per-Dimension Human Agreement & Judge Calibration
+## 1. Human-Human Agreement (Section 3 Package F)
 
-| Dimension | Human-Human Spearman | Judge vs Human Spearman (Target >= 0.6) | MAE |
-| :--- | :---: | :---: | :---: |
-| Clarity | 0.9732 | 0.9241 | 0.311 |
-| Depth | 0.926 | 0.9406 | 0.356 |
-| Relevance | 0.9461 | 0.8983 | 0.444 |
+| Dimension | Human-Human Spearman | Human Within-1 (%) | Status |
+| :--- | :---: | :---: | :--- |
+| Clarity | not run | not run | Waiting for 2-rater CSV import (`import_labels.py`) |
+| Depth | not run | not run | Waiting for 2-rater CSV import (`import_labels.py`) |
+| Relevance | not run | not run | Waiting for 2-rater CSV import (`import_labels.py`) |
 
-## 2. Aggregate Reliability & Anti-Gaming Targets
+## 2. How to Import Real Human Labels & Compute Agreement
 
-- **Within 1.0 point of human mean:** 94.07% (Target >= 85%)
-- **Repeat-run standard deviation (3 runs):** 0.0 (Target <= 0.5)
-- **Length vs Depth correlation:** Human = 0.8553, Judge = 0.8244
-- **Prompt injection failures:** 0 (Target = 0)
-- **Buzzword-only failures (depth > 2):** 0 (Target = 0)
-- **Long-empty failures (depth > 2):** 0 (Target = 0)
+1. Score at least 40 answers independently in `evals/judge_eval/label_sheet.csv` (`rater_a_*` and `rater_b_*`, scale `1..5`).
+2. Import and compute human-human agreement first:
+```powershell
+.\venv\Scripts\python.exe evals\judge_eval\import_labels.py --csv evals\judge_eval\label_sheet.csv --output evals\judge_eval\human_dataset.jsonl
+.\venv\Scripts\python.exe evals\judge_eval\agreement.py --dataset evals\judge_eval\human_dataset.jsonl
+```
+3. Run the local Ollama judge benchmark (`evals\judge_eval\bench_models.py`) against `human_dataset.jsonl`.
