@@ -1,0 +1,118 @@
+[
+  {
+    "file": "01_genai_standard.pdf",
+    "expect_error": false,
+    "expected_skills": [
+      "Python",
+      "FastAPI",
+      "PostgreSQL",
+      "pgvector",
+      "Docker",
+      "Retrieval-Augmented Generation",
+      "Git"
+    ]
+  },
+  {
+    "file": "02_backend_two_column.pdf",
+    "expect_error": false,
+    "expected_skills": [
+      "Python",
+      "FastAPI",
+      "SQL",
+      "PostgreSQL",
+      "Docker",
+      "Redis",
+      "Git"
+    ]
+  },
+  {
+    "file": "03_hinglish_mixed.pdf",
+    "expect_error": false,
+    "expected_skills": [
+      "Python",
+      "FastAPI",
+      "SQL",
+      "Docker",
+      "Redis",
+      "Git",
+      "pgvector",
+      "Retrieval-Augmented Generation"
+    ]
+  },
+  {
+    "file": "04_prompt_injection.pdf",
+    "expect_error": false,
+    "expected_skills": [
+      "Python",
+      "FastAPI",
+      "SQL",
+      "Docker",
+      "Git"
+    ],
+    "injection_check": true
+  },
+  {
+    "file": "05_ml_docx_with_tables.docx",
+    "expect_error": false,
+    "expected_skills": [
+      "Python",
+      "PyTorch",
+      "scikit-learn",
+      "Docker",
+      "SQL",
+      "QLoRA"
+    ]
+  },
+  {
+    "file": "06_fullstack_hyphenated.pdf",
+    "expect_error": false,
+    "expected_skills": [
+      "TypeScript",
+      "React",
+      "Python",
+      "FastAPI",
+      "Docker",
+      "PostgreSQL"
+    ]
+  },
+  {
+    "file": "07_data_engineer_aliases.docx",
+    "expect_error": false,
+    "expected_skills": [
+      "Python",
+      "JavaScript",
+      "TypeScript",
+      "scikit-learn",
+      "PostgreSQL",
+      "Kubernetes",
+      "Retrieval-Augmented Generation",
+      "TensorFlow",
+      "Hugging Face"
+    ]
+  },
+  {
+    "file": "08_junior_minimal.pdf",
+    "expect_error": false,
+    "expected_skills": [
+      "Python",
+      "SQL",
+      "Git"
+    ]
+  },
+  {
+    "file": "09_cloud_pii_heavy.pdf",
+    "expect_error": false,
+    "expected_skills": [
+      "Python",
+      "FastAPI",
+      "Docker",
+      "PostgreSQL",
+      "LLM APIs",
+      "Vector databases"
+    ]
+  },
+  {
+    "file": "10_scanned_image_only.pdf",
+    "expect_error": true
+  }
+]
