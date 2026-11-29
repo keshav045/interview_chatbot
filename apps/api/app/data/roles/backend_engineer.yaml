@@ -1,0 +1,12 @@
+id: backend_engineer
+title: Backend Engineer
+levels: [junior, mid, senior]
+competencies:
+  - {name: api_design, weight: 0.20, topics: [REST, validation, pagination, idempotency]}
+  - {name: databases_and_sql, weight: 0.25, topics: [indexing, transactions, query plans, migrations]}
+  - {name: concurrency_and_async, weight: 0.20, topics: [locks, async IO, queues, rate limiting]}
+  - {name: distributed_systems, weight: 0.15, topics: [caching, retries, circuit breakers, consistency]}
+  - {name: testing_and_ops, weight: 0.10, topics: [Docker, CI, logging, testing]}
+  - {name: communication, weight: 0.10, topics: [trade-offs, incident postmortems]}
+required_skills: [Python, FastAPI, SQL, PostgreSQL, Docker, Git]
+nice_to_have: [Redis, Kubernetes, CI/CD, TypeScript]

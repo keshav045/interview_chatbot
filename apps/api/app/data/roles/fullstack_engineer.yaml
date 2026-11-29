@@ -1,0 +1,11 @@
+id: fullstack_engineer
+title: Full-Stack Engineer
+levels: [junior, mid, senior]
+competencies:
+  - {name: frontend_architecture, weight: 0.25, topics: [React state, rendering, accessibility, TypeScript]}
+  - {name: backend_and_apis, weight: 0.25, topics: [FastAPI, auth, validation, error handling]}
+  - {name: data_persistence, weight: 0.20, topics: [SQL, migrations, caching, indexing]}
+  - {name: security_and_testing, weight: 0.15, topics: [CORS, XSS, Playwright, pytest]}
+  - {name: communication, weight: 0.15, topics: [end-to-end trade-offs, debugging]}
+required_skills: [TypeScript, React, Python, FastAPI, SQL, Git]
+nice_to_have: [Docker, PostgreSQL, CI/CD]

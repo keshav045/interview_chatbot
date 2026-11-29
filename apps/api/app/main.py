@@ -11,6 +11,7 @@ from app.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.core.middleware import RequestIdAndSecurityMiddleware
+from app.db.session import init_db
 
 logger = get_logger("app.main")
 
@@ -23,6 +24,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         cfg.validate_runtime()
+        init_db(cfg)
         logger.info("api_startup", env=cfg.env, llm_provider=cfg.llm_provider)
         yield
         logger.info("api_shutdown", env=cfg.env)

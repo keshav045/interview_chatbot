@@ -1,0 +1,14 @@
+# Role profile definition for GenAI Engineer (Appendix C)
+
+id: genai_engineer
+title: GenAI Engineer
+levels: [junior, mid, senior]
+competencies:
+  - {name: llm_fundamentals, weight: 0.20, topics: [tokenization, context window, sampling]}
+  - {name: rag_systems, weight: 0.25, topics: [chunking, embeddings, vector search, eval]}
+  - {name: fine_tuning, weight: 0.15, topics: [LoRA, QLoRA, dataset quality, overfitting]}
+  - {name: backend_engineering, weight: 0.20, topics: [FastAPI, async, DB, caching, testing]}
+  - {name: mlops_and_quality, weight: 0.10, topics: [Docker, CI, monitoring, evaluation]}
+  - {name: communication, weight: 0.10, topics: [trade-offs, explaining decisions]}
+required_skills: [Python, FastAPI, SQL, Docker, Git, LLM APIs, Vector databases]
+nice_to_have: [LangGraph, Kubernetes, Ollama, CI/CD, TypeScript]
