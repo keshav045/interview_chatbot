@@ -339,11 +339,25 @@ def submit_answer(
     if not clean_text:
         raise AppError(422, "EMPTY_ANSWER", "Answer text cannot be empty.")
 
+    pending_audio_map = dict(state_meta.get("pending_audio") or {})
+    pending_audio = pending_audio_map.pop(target_q.id, None)
+    if pending_audio and delivery_json is None:
+        delivery_json = pending_audio.get("delivery_json")
+        if confidence_score is None:
+            raw_conf = pending_audio.get("confidence_score")
+            confidence_score = int(raw_conf) if raw_conf is not None else None
+        if audio_path is None:
+            audio_path = pending_audio.get("audio_path")
+        effective_duration = float(body.duration_s or pending_audio.get("duration_s") or 0.0)
+    else:
+        effective_duration = float(body.duration_s or 0.0)
+    state_meta["pending_audio"] = pending_audio_map
+
     answer = Answer(
         question_id=target_q.id,
         text=clean_text,
         audio_path=audio_path,
-        duration_s=float(body.duration_s or 0.0),
+        duration_s=effective_duration,
         word_count=len(clean_text.split()),
         delivery_json=delivery_json,
     )
