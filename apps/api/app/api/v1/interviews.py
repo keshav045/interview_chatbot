@@ -30,6 +30,7 @@ from app.services.interview_engine import (
     submit_answer,
 )
 from app.services.judge import judge_answer_full
+from app.services.report_builder import build_and_store_report
 from app.services.role_loader import load_role_profile
 from app.services.stt import (
     compute_metrics_from_transcription,
@@ -44,8 +45,7 @@ router = APIRouter(prefix="/interviews", tags=["interviews"])
 def _run_background_post_answer(
     interview_id: str, settings: Settings, done: bool, question_id: str | None = None
 ) -> None:
-    """Replace provisional single-run score with full multi-run median judge protocol."""
-    del done
+    """Refine provisional scores with multi-run judge median and build report when done."""
     engine = create_db_engine(settings)
     factory = create_session_factory(engine)
     db = factory()
@@ -121,8 +121,17 @@ def _run_background_post_answer(
                 ans.score.run_count = run_count
                 ans.score.flags_json = flags
         db.commit()
+
+        if done:
+            build_and_store_report(
+                db,
+                interview_id=interview_id,
+                settings=settings,
+                provider=provider,
+            )
     finally:
         db.close()
+        engine.dispose()
 
 
 @router.post("", response_model=InterviewCreateResponse, status_code=status.HTTP_201_CREATED)

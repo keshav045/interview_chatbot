@@ -38,6 +38,18 @@ hf_cache/
 wandb/
 .pytest_cache/
 
+# Local Runtime Data & Generated Artifacts
+*.db
+*.sqlite*
+storage/
+evals/voice_eval/samples/
+
+# Frontend & E2E
+node_modules/
+apps/web/dist/
+test-results/
+playwright-report/
+
 # OS Specific
 .DS_Store
 Thumbs.db
