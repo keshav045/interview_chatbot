@@ -758,3 +758,22 @@ Scope: Addendum A Packages C (Env-driven STT + non-PII domain vocab + bench_stt)
 - End-to-end live binary run against a real local Piper .onnx file inside this repo's .env: not run in repo runtime (piper is not installed in project venv/PATH; tested with subprocess WAV mock in test_phase12_voice_quality.py).
 
 Affected Codebase Scope: STT domain vocabulary & transcription params, TTS Piper disk caching & local privacy guard, question audio endpoint, frontend InterviewRoomPage audio playback & notice, OpenAPI/TS schema, and Phase 12 unit tests/benchmark report.
+
+--------------------------------------------------------------------------------
+[2026-11-29 21:54 +0530] Phase 13 - Ground Truth Tooling (Package F)
+Branch: phase-13-ground-truth
+Scope: Addendum A Package F (Mark synthetic dataset, blind CSV sheet generator, strict dual-rater CSV importer, human-human agreement metrics, exclude synthetic rows from headline metrics).
+
+1. Summary of Changes:
+- evals/judge_eval/dataset.jsonl: Marked all 45 existing rows with "label_source": "synthetic" without altering any numeric rater scores or Q&A text.
+- evals/judge_eval/make_label_sheet.py & label_sheet.csv: Added CSV exporter producing the exact 10 required columns (id, role, question, answer, rater_a_clarity, rater_a_depth, rater_a_relevance, rater_b_clarity, rater_b_depth, rater_b_relevance) with blank rater cells for blind independent scoring.
+- evals/judge_eval/import_labels.py: Strict validator requiring all 6 rater fields in [1, 5] and refusing missing either rater or duplicate IDs; preserves raw rater1/rater2 scores, computes mean reference_score, and writes "label_source": "human" JSONL.
+- evals/judge_eval/agreement.py: Computes tie-aware Spearman rank correlation, within-1% agreement, exact%, and MAE between Rater A and Rater B per dimension.
+- evals/judge_eval/run_eval.py & report.md: Excludes synthetic rows from headline metrics by default (requiring --include-synthetic-smoke-test for smoke runs and labeling output as synthetic smoke test only). Reset evals/judge_eval/report.md to mark human-human agreement "not run" until the developer completes human task #4.
+- tests/unit/test_phase13_labeling.py & test_judge_and_aggregation.py: Added tests verifying synthetic exclusion (45 excluded, 0 headline rows), CSV export schema, importer rejection of missing/out-of-range ratings, reference_score calculation, and agreement math.
+
+2. Measured Verification Results:
+- Static & Test Checks: executed after final edit in Phase 13 check below.
+- Human-Human Agreement (evals/judge_eval/agreement.py on real human labels): not run (0 human-labeled CSV rows imported yet; blocked on developer human task #4 in label_sheet.csv).
+
+Affected Codebase Scope: evals/judge_eval/{dataset.jsonl, label_sheet.csv, make_label_sheet.py, import_labels.py, agreement.py, run_eval.py, report.md}, tests/unit/{test_phase13_labeling, test_judge_and_aggregation}.py, and gemini.md/history.txt.
