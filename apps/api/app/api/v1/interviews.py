@@ -1,5 +1,174 @@
-"""Interview session and answer submission router (implemented in Phase 4)."""
+"""Interview creation, answer submission, history, and deletion endpoints."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.core.errors import AppError
+from app.db.models import AuditEvent, Interview, Report, User
+from app.deps import get_app_settings, get_current_user, get_db_session
+from app.llm.router import build_llm_router
+from app.schemas.interview import (
+    AnswerSubmitRequest,
+    AnswerSubmitResponse,
+    InterviewCreateRequest,
+    InterviewCreateResponse,
+    InterviewFinishResponse,
+    InterviewHistoryItem,
+    InterviewHistoryResponse,
+    InterviewStatusResponse,
+)
+from app.services.interview_engine import (
+    create_interview_session,
+    finish_interview,
+    get_interview_status,
+    submit_answer,
+)
 
 router = APIRouter(prefix="/interviews", tags=["interviews"])
+
+
+def _run_background_post_answer(interview_id: str, settings: Settings, done: bool) -> None:
+    """Trigger background full scoring / report generation when hooked in Phases 5 & 7."""
+    del interview_id, settings, done
+    return
+
+
+@router.post("", response_model=InterviewCreateResponse, status_code=status.HTTP_201_CREATED)
+def create_interview(
+    body: InterviewCreateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
+) -> InterviewCreateResponse:
+    """Create an interview session, plan tailored questions, and return the first question."""
+    provider = build_llm_router(settings, role="interviewer")
+    return create_interview_session(
+        db,
+        user_id=current_user.id,
+        body=body,
+        provider=provider,
+    )
+
+
+@router.post("/{interview_id}/answers", response_model=AnswerSubmitResponse)
+def post_answer(
+    interview_id: str,
+    body: AnswerSubmitRequest,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
+) -> AnswerSubmitResponse:
+    """Submit a candidate answer and receive next question, follow-up, or completion flag."""
+    provider = build_llm_router(settings, role="judge")
+    resp = submit_answer(
+        db,
+        interview_id=interview_id,
+        user_id=current_user.id,
+        body=body,
+        provider=provider,
+        settings=settings,
+    )
+    background_tasks.add_task(_run_background_post_answer, interview_id, settings, resp.done)
+    return resp
+
+
+@router.post("/{interview_id}/finish", response_model=InterviewFinishResponse)
+def finish_early(
+    interview_id: str,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
+) -> InterviewFinishResponse:
+    """End an interview early and mark it finished."""
+    interview = finish_interview(db, interview_id=interview_id, user_id=current_user.id)
+    background_tasks.add_task(_run_background_post_answer, interview_id, settings, True)
+    return InterviewFinishResponse(interview_id=interview.id, status=interview.status)
+
+
+@router.get("/{interview_id}", response_model=InterviewStatusResponse)
+def get_interview(
+    interview_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> InterviewStatusResponse:
+    """Fetch persisted interview status, questions, and progress."""
+    return get_interview_status(db, interview_id=interview_id, user_id=current_user.id)
+
+
+@router.get("", response_model=InterviewHistoryResponse)
+def list_interviews(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> InterviewHistoryResponse:
+    """List paginated interview history for the authenticated user."""
+    total = int(
+        db.scalar(
+            select(func.count()).select_from(Interview).where(Interview.user_id == current_user.id)
+        )
+        or 0
+    )
+    rows = list(
+        db.scalars(
+            select(Interview)
+            .where(Interview.user_id == current_user.id)
+            .order_by(Interview.started_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    )
+    items: list[InterviewHistoryItem] = []
+    for iv in rows:
+        report = db.scalar(select(Report).where(Report.interview_id == iv.id))
+        items.append(
+            InterviewHistoryItem(
+                interview_id=iv.id,
+                role=iv.role,
+                level=iv.level,
+                mode=iv.mode,
+                status=iv.status,
+                overall_score=report.overall_score if report is not None else None,
+                started_at=iv.started_at,
+                ended_at=iv.ended_at,
+            )
+        )
+    return InterviewHistoryResponse(items=items, total=total, page=page, page_size=page_size)
+
+
+@router.delete("/{interview_id}")
+def delete_interview(
+    interview_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> dict[str, object]:
+    """Delete an interview and cascade-remove its questions, answers, scores, and report."""
+    interview = db.get(Interview, interview_id)
+    if interview is None:
+        raise AppError(404, "INTERVIEW_NOT_FOUND", "Interview not found.")
+    if interview.user_id != current_user.id:
+        raise AppError(403, "FORBIDDEN", "You do not have access to this interview.")
+
+    from pathlib import Path
+
+    for q in interview.questions:
+        for ans in q.answers:
+            if ans.audio_path:
+                Path(ans.audio_path).unlink(missing_ok=True)
+    if interview.report and interview.report.pdf_path:
+        Path(interview.report.pdf_path).unlink(missing_ok=True)
+
+    db.delete(interview)
+    db.add(
+        AuditEvent(
+            user_id=current_user.id,
+            event="interview_deleted",
+            meta_json={"interview_id": interview_id},
+        )
+    )
+    db.commit()
+    return {"deleted": True, "interview_id": interview_id}

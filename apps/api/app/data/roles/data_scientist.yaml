@@ -1,0 +1,11 @@
+id: data_scientist
+title: Data Scientist
+levels: [junior, mid, senior]
+competencies:
+  - {name: statistics_and_ab, weight: 0.25, topics: [hypothesis testing, power analysis, p-values, bias]}
+  - {name: predictive_modeling, weight: 0.25, topics: [feature engineering, tree models, validation, leakage]}
+  - {name: sql_and_analytics, weight: 0.20, topics: [window functions, aggregations, cohorts, funnels]}
+  - {name: ml_deployment, weight: 0.15, topics: [monitoring, calibration, baseline comparisons]}
+  - {name: communication, weight: 0.15, topics: [stakeholder metrics, causal caveats]}
+required_skills: [Python, SQL, Pandas, NumPy, scikit-learn, Git]
+nice_to_have: [PyTorch, Docker, FastAPI]

@@ -406,3 +406,32 @@ Code Effect  :
   - Untrusted resume uploads are validated by signature and parsed in an
     isolated 10s-timeout subprocess.
   - PRIVACY_MODE=cloud redacts personal identifiers before remote LLM calls.
+
+[2026-11-29 15:53 +0530] Phase 4 - Database and interview engine (Branch: phase-4-db-interview-engine)
+What Changed :
+  - Added alembic==1.20.1, argon2-cffi==25.1.0, PyJWT==2.15.1, and
+    python-multipart==0.0.34 to requirements/base.txt.
+  - Implemented all 8 SQLAlchemy 2 ORM models (users, resumes, interviews,
+    questions, answers, scores, reports, audit_events) in db/models.py plus
+    Alembic setup (alembic.ini, migrations/env.py, 0001_initial_schema.py).
+  - Implemented Argon2 password hashing & short-lived JWT auth in security.py,
+    deps.py (get_current_user), and api/v1/auth.py (/register, /login, /guest).
+  - Added 5 YAML role profiles (genai_engineer, backend_engineer, ml_engineer,
+    data_scientist, fullstack_engineer), curated question_bank.yaml, and
+    services/role_loader.py.
+  - Implemented schemas/{interview,scoring}.py, services/question_planner.py
+    (Jaccard < 0.6 anti-repeat + 2-failure fallback to question_bank.yaml),
+    and services/interview_engine.py (persistent state machine, depth < 3
+    follow-ups capped at 1/question & 3/interview, adaptive difficulty).
+  - Implemented api/v1/resumes.py and api/v1/interviews.py with strict owner-only
+    IDOR guards and metadata-only audit events.
+  - Added tests/unit/test_question_planner.py and
+    tests/integration/test_interview_flow.py (including server restart survival
+    and cross-user IDOR denial checks).
+Why Changed  :
+  Provide persistent, multi-user, restart-resilient interview sessions and
+  resume management backed by SQLAlchemy + Alembic (Phase 4).
+Code Effect  :
+  - Full authenticated text interview lifecycle (auth -> upload -> plan ->
+    answers/follow-ups -> history -> cascade delete) runs end-to-end with
+    MockProvider and survives app restarts.
