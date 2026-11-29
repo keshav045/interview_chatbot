@@ -346,3 +346,31 @@ Code Effect  :
     ENABLE_CODE_EXECUTOR without Docker (Defect 9 resolved), and non-localhost
     LLM URLs in PRIVACY_MODE=local.
   - Legacy CodeMentor code remains intact in research/ and apps/demo/ only.
+
+[2026-11-29 15:37 +0530] Phase 2 - LLM provider layer (Branch: phase-2-llm-layer)
+What Changed :
+  - Added tenacity==9.2.1 and httpx==0.29.0 to requirements/base.txt; added
+    respx==0.23.1 to requirements/dev.txt.
+  - Implemented apps/api/app/llm/:
+    * base.py: LLMProvider Protocol, LLMResult, LLMError/LLMOutputError/
+      LLMRetryableError/PrivacyViolationError, and generate_model() with one-shot
+      schema repair retry and metadata-only INFO logging.
+    * mock.py: deterministic MockProvider supporting resume extraction, question
+      planning, rubric judge (with verbatim substring quotes), follow-up, and coach.
+    * ollama.py: HTTP client for local Ollama /api/chat.
+    * openai_compat.py: HTTP client for /chat/completions endpoints (Groq,
+      OpenRouter, Gemini compat, LM Studio, vLLM) with real token usage.
+    * router.py: LLMRouter with tenacity backoff on timeouts/429, 5-failure/60s
+      CircuitBreaker, fallback routing, and PRIVACY_MODE=local localhost check.
+  - Added versioned prompt templates in apps/api/app/prompts/:
+    judge.md (judge-v1), extract_resume.md, plan_questions.md, followup.md,
+    coach.md, and load_prompt() loader.
+  - Added contract and unit tests in tests/unit/test_llm_router.py and updated
+    docs/ARCHITECTURE.md.
+Why Changed  :
+  Decouple all InterviewX AI calls behind a testable, privacy-enforced,
+  resilient provider abstraction with zero paid API dependency by default (Phase 2).
+Code Effect  :
+  - All future services (resume extraction, question planning, judge, coach)
+    consume LLMRouter and generate_model() rather than calling HTTP APIs directly.
+  - PRIVACY_MODE=local guarantees non-localhost LLM endpoints are refused.

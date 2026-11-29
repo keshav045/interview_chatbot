@@ -1,4 +1,4 @@
-# InterviewX Architecture (Phase 1 Restructure)
+# InterviewX Architecture (Phase 2 LLM Layer)
 
 **InterviewX** is a resume-based AI technical interview and evaluation platform built on top of the legacy CodeMentor AI codebase.
 
@@ -16,33 +16,27 @@ interview_chatbot/
       core/                # JSON logging (structlog), error envelope, request_id middleware, rate limits
       db/                  # SQLAlchemy 2 base, engine/session, ORM models
       services/            # Business services (code_executor sandbox, parsers/judges in Phases 3-7)
-      llm/                 # LLM provider protocol & router (Phase 2)
-      prompts/             # Versioned prompt markdown templates (Phase 2)
+      llm/                 # LLMProvider protocol, Mock/Ollama/OpenAICompat, LLMRouter, CircuitBreaker
+      prompts/             # Versioned prompt markdown templates (judge-v1, extract_resume-v1, etc.)
       data/roles/          # YAML role competency profiles & fallback question bank (Phase 4)
       schemas/             # Domain Pydantic schemas (Appendix A)
     web/                   # React + TypeScript frontend (Phase 8)
     demo/                  # Frozen legacy Streamlit demo (apps/demo/app.py)
-  evals/
-    judge_eval/            # Rubric calibration dataset and evaluator runner (Phase 5)
-    resume_eval/           # Resume extraction evaluation corpus (Phase 3)
+  evals/                   # Judge & resume extraction evaluation datasets and runners
   research/                # Archived CodeMentor AI research, configs, datasets, legacy backend & LiveKit
-  tests/
-    unit/                  # Fast unit tests
-    integration/           # API + SQLite integration tests
-    e2e/                   # Playwright E2E tests
-  docs/
-    ARCHITECTURE.md        # Current system design
-    LEGACY_CODEMENTOR.md   # Line-by-line documentation of legacy CodeMentor AI
+  tests/                   # unit/, integration/, e2e/
+  docs/                    # ARCHITECTURE.md and LEGACY_CODEMENTOR.md
 ```
 
-## Runtime Architecture (Phase 1)
+## Runtime Architecture (Phases 1-2)
 
 1. **Configuration & Safety Gate (`apps/api/app/config.py`)**:
-   - Reads `.env` automatically via `pydantic-settings`.
-   - Enforces production invariants at startup (`lifespan`): non-default 32+ char `JWT_SECRET`, explicit non-wildcard `CORS_ORIGINS`, local-only LLM endpoint check when `PRIVACY_MODE=local`, and Docker-only enforcement for optional `ENABLE_CODE_EXECUTOR`.
+   - Reads `.env` via `pydantic-settings` and enforces production invariants (`JWT_SECRET`, `CORS_ORIGINS`, `PRIVACY_MODE=local`, Docker-only `ENABLE_CODE_EXECUTOR`).
 2. **Request Pipeline (`apps/api/app/core/`)**:
-   - `RequestIdAndSecurityMiddleware` assigns/propagates `X-Request-ID`, attaches `X-Content-Type-Options: nosniff` and `Referrer-Policy`, and emits structured JSON access logs without bodies or secrets.
-   - `register_exception_handlers` formats all `AppError`, `HTTPException`, `422` validation errors, and `500` errors into `{"error": {"code", "message", "request_id"}}` with PII redaction on internal error logs.
-3. **Probes (`apps/api/app/api/v1/health.py`)**:
-   - `GET /healthz` and `GET /api/v1/healthz`: liveness status (`200`).
-   - `GET /readyz` and `GET /api/v1/readyz`: verifies SQLAlchemy `SELECT 1` connectivity and LLM provider config readiness (`200` or `503`).
+   - `RequestIdAndSecurityMiddleware` attaches `X-Request-ID`, security headers, and emits body-free JSON access logs.
+   - Unified error format `{"error": {"code", "message", "request_id"}}` with PII redaction on internal error traces.
+3. **LLM Provider Layer (`apps/api/app/llm/` & `apps/api/app/prompts/`)**:
+   - `LLMProvider` protocol implemented by `MockProvider` (deterministic SHA-256 outputs for offline dev/CI), `OllamaProvider` (`/api/chat`), and `OpenAICompatProvider` (`/chat/completions`).
+   - `generate_model(PydanticModel, ...)` validates structured JSON output and retries once with a schema validation repair prompt before raising `LLMOutputError`.
+   - `LLMRouter` adds `tenacity` exponential backoff on timeouts/HTTP 429, a 5-failure/60s `CircuitBreaker`, automatic fallback provider routing, metadata-only INFO logging (never prompt/response text), and strict localhost enforcement under `PRIVACY_MODE=local`.
+   - Versioned prompt templates live under `apps/api/app/prompts/*.md`.
