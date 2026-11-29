@@ -4,12 +4,13 @@ import hashlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.core.errors import AppError
+from app.core.rate_limit import get_upload_limit, limiter
 from app.db.models import AuditEvent, Interview, Resume, User
 from app.deps import get_app_settings, get_current_user, get_db_session
 from app.llm.router import build_llm_router
@@ -41,13 +42,16 @@ def _build_detail_response(resume: Resume) -> ResumeDetailResponse:
 
 
 @router.post("", response_model=ResumeDetailResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit(get_upload_limit)
 async def upload_resume(
+    request: Request,
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
 ) -> ResumeDetailResponse:
     """Upload PDF/DOCX resume, extract structured profile, and persist to DB."""
+    del request
     content = await file.read()
     filename = file.filename or "resume.pdf"
     stored_path, file_type = validate_and_store_upload(filename, content, settings=settings)
